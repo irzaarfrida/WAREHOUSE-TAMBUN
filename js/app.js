@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261130b'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261130c'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1191,7 +1191,8 @@
       '<label><div class="small muted" style="font-weight:700;margin-bottom:4px">Kategori</div><select class="select" id="docCat" style="width:100%">' + DOC_CATS.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></label>' +
       '<label><div class="small muted" style="font-weight:700;margin-bottom:4px">Tanggal berlaku</div><input class="input" type="date" id="docDate" style="width:100%"></label>' +
       '<label><div class="small muted" style="font-weight:700;margin-bottom:4px">Keterangan</div><input class="input" id="docDesc" style="width:100%" placeholder="Ringkasan isi / lingkup"></label></div>' +
-      '<div class="toolbar" style="margin-top:12px"><button class="btn primary" data-act="doc-upload">' + ICON.upload + ' Upload dokumen</button><span class="small muted">Dokumen disimpan terenkripsi — hanya bisa dibuka setelah login.</span></div></details>';
+      '<div class="toolbar" style="margin-top:12px"><button class="btn primary" data-act="doc-upload">' + ICON.upload + ' Upload dokumen</button><span class="small muted">Dokumen disimpan terenkripsi — hanya bisa dibuka setelah login.</span></div>' +
+      '<div class="toolbar" style="margin-top:14px;padding-top:12px;border-top:1px dashed rgba(127,127,127,.35)"><b class="small">Import paket TKO (.json)</b><input type="file" id="docPkg" accept=".json,application/json" class="input sm"><button class="btn sm" data-act="doc-import">' + ICON.upload + ' Import paket</button><span class="small muted">Memasukkan banyak dokumen sekaligus beserta nomor, kategori, tanggal &amp; poin penting. Dokumen dengan nomor yang sudah ada dilewati.</span></div></details>';
     var cards = docs.map(function (d) {
       return '<div class="card doc-card"><div class="doc-ico">PDF</div><div style="min-width:0;flex:1">' +
         '<div class="toolbar" style="gap:6px"><span class="badge ro">' + esc(d.cat) + '</span>' + (d.no ? '<span class="mono small muted">' + esc(d.no) + '</span>' : '') + '</div>' +
@@ -1254,6 +1255,40 @@
       toast('Dokumen ditambahkan: ' + title);
     } catch (e) {
       toast('Gagal upload dokumen: ' + e.message, true);
+    } finally { loading(false); render(); }
+  }
+  // Import paket dokumen (format mw-docs-v1: { docs: [{ title, no, cat, date, desc, points, fileName, pdf: base64 }] })
+  async function importDocs() {
+    var f = $('#docPkg') && $('#docPkg').files[0];
+    if (!f) { toast('Pilih file paket (.json) dulu', true); return; }
+    loading('Membaca paket dokumen…');
+    try {
+      var pkg = JSON.parse(await f.text());
+      if (!pkg || pkg.format !== 'mw-docs-v1' || !Array.isArray(pkg.docs)) throw new Error('Format paket tidak dikenal');
+      var have = {}; (S.docs || []).forEach(function (d) { if (d.no) have[String(d.no).trim()] = 1; });
+      var changes = { files: {}, deletes: [], payloads: {} }, metas = [], skipped = 0, t0 = Date.now();
+      S.docCache = S.docCache || {};
+      for (var i = 0; i < pkg.docs.length; i++) {
+        var d = pkg.docs[i];
+        if (d.no && have[String(d.no).trim()]) { skipped++; continue; }
+        var bin = atob(d.pdf || ''), u8 = new Uint8Array(bin.length);
+        for (var j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
+        if (String.fromCharCode(u8[0], u8[1], u8[2], u8[3]) !== '%PDF') throw new Error('File "' + (d.title || d.fileName) + '" bukan PDF');
+        loading('Mengenkripsi ' + (i + 1) + '/' + pkg.docs.length + ': ' + (d.title || d.fileName));
+        var id = 'doc-' + (t0 + i).toString(36);
+        var payload = await Vault.encryptBytes(S.key, u8);
+        changes.files[Vault.docPath(id)] = Vault.docFile(id, payload);
+        changes.payloads[Vault.docPath(id)] = payload;
+        S.docCache[id] = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+        metas.push({ id: id, title: d.title || (d.fileName || 'Dokumen').replace(/\.pdf$/i, ''), no: d.no || '', cat: d.cat || DOC_CATS[0], date: d.date || null,
+          desc: d.desc || '', points: Array.isArray(d.points) ? d.points : undefined, fileName: d.fileName || (id + '.pdf'), size: u8.length,
+          uploadedAt: new Date().toISOString(), by: S.user.name });
+      }
+      if (!metas.length) { toast('Tidak ada dokumen baru' + (skipped ? ' (' + skipped + ' sudah ada)' : ''), true); return; }
+      await saveDocs(metas.concat(S.docs || []), changes, 'impor ' + metas.length + ' dokumen TKO & referensi');
+      toast(metas.length + ' dokumen diimpor' + (skipped ? ', ' + skipped + ' dilewati (sudah ada)' : ''));
+    } catch (e) {
+      toast('Gagal import: ' + e.message, true);
     } finally { loading(false); render(); }
   }
   function openViewer(d, url) {
@@ -2681,6 +2716,7 @@
         }
       }
       else if (act === 'doc-upload') { uploadDoc(); }
+      else if (act === 'doc-import') { importDocs(); }
       else if (act === 'doc-view' || act === 'doc-dl') {
         var did0 = a.getAttribute('data-id'), dmeta = (S.docs || []).filter(function (x) { return x.id === did0; })[0];
         loading('Membuka dokumen…');
