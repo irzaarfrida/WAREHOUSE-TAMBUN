@@ -619,7 +619,7 @@
       K.font = function (sz, st) { doc.setFont('helvetica', st || 'normal'); doc.setFontSize(sz); };
       K.deco = function () {
         K.font(6.5, 'italic'); doc.setTextColor(130);
-        doc.text('Dicetak dari Material Warehouse & Heavy Transport — SCM Field Tambun', K.L, K.H - 20);
+        doc.text('Dicetak dari Warehouse Operation PT Pertamina EP Tambun', K.L, K.H - 20);
         doc.text('Hal. ' + K.page, K.R, K.H - 20, { align: 'right' });
         doc.setTextColor(0);
         doc.addImage(lg, 'PNG', K.R - 104, 26, 104, 31.4);

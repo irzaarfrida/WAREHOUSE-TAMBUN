@@ -840,7 +840,7 @@
       K.footer = function (lamp) {
         K.font(6.5, 'italic'); doc.setTextColor(120);
         doc.text(lamp + ' · Revisi Ke-0', L, 24);
-        doc.text('Dicetak dari Material Warehouse & Heavy Transport — SCM Field Tambun', L, H - 18);
+        doc.text('Dicetak dari Warehouse Operation PT Pertamina EP Tambun', L, H - 18);
         doc.setTextColor(0);
         if (K.draft) {
           doc.setTextColor(210, 50, 50); K.font(K.draft.length > 32 ? 19 : 34, 'bold');

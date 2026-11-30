@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261123b'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261130b'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -2269,7 +2269,7 @@
       '<div class="lg-hero-inner">' +
       '<div class="lg-logo">' + Brand.full('anim', photos.length ? '#ffffff' : '#111111') + '</div>' +
       '<div class="lg-copy"><div class="lg-eyebrow">Supply Chain Management · Warehouse &amp; Distribution</div>' +
-      '<h1>Material Warehouse<br><span class="lg-grad">&amp; Heavy Transport</span></h1></div>' +
+      '<h1>Warehouse Operation<br><span class="lg-grad">PT Pertamina EP Tambun</span></h1></div>' +
       (photos.length
         ? (photos.length > 1 ? '<div class="lg-dots">' + photos.map(function (x, i) { return '<i class="' + (i === 0 ? 'on' : '') + '"></i>'; }).join('') + '</div>' : '')
         : '<div class="lg-scene-wrap">' + Scene.html() + '</div>') + '</div></div>' +
