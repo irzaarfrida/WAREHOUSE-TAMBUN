@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261130c'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261201b'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -782,7 +782,7 @@
   }
   function coTitle() {
     var m = coMeta();
-    return m.title || ('PLAN CALL ORDER MATERIAL STOCK ZONA 1 - ' + BULAN[m.month].toUpperCase());
+    return m.title || ('PLAN CALL ORDER MATERIAL STOCK ZONA 7 - ' + BULAN[m.month].toUpperCase());
   }
   function groupTitle(po) {
     if (S.cart.groupTitles[po]) return S.cart.groupTitles[po];
@@ -2563,7 +2563,7 @@
       it.ro.oa = t.value; saveCart(); renderCO();
     } else if (t.id === 'coMonth') {
       S.cart.meta.month = +t.value;
-      if (S.cart.meta.title && /ZONA 1 - [A-Z]+$/.test(S.cart.meta.title)) S.cart.meta.title = null;
+      if (S.cart.meta.title && /ZONA [0-9]+ - [A-Z]+$/.test(S.cart.meta.title)) S.cart.meta.title = null;
       saveCart(); renderCO();
     } else if (t.id === 'agingSel') { S.aging = t.value; S.limit = 60; renderResults(); }
     else if (t.id === 'ordStatus') { S.ordStatus = t.value; renderOrders(); }

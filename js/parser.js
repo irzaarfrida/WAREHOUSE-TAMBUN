@@ -117,19 +117,21 @@
     var base = String(name || '').replace(/\.[a-z]+$/i, '');
     var m = base.match(/(?:^|[^\d])(\d{2})(\d{2})(\d{4})(?!\d)/);
     if (m) {
-      var a = valid(+m[3], +m[1], +m[2]) || valid(+m[3], +m[2], +m[1]);
+      var a = [valid(+m[3], +m[1], +m[2]), valid(+m[3], +m[2], +m[1])].filter(Boolean).sort().pop();
       if (a) return a;
     }
     // 6 digit MMDDYY / DDMMYY, mis. "Aggregated_ME3N_100_110826" -> 8 Nov 2026
     m = base.match(/(?:^|[^\d])(\d{2})(\d{2})(\d{2})(?!\d)/);
     if (m) {
-      var c6 = valid(2000 + +m[3], +m[1], +m[2]) || valid(2000 + +m[3], +m[2], +m[1]);
+      var c6 = [valid(2000 + +m[3], +m[1], +m[2]), valid(2000 + +m[3], +m[2], +m[1])].filter(Boolean).sort().pop();
       if (c6) return c6;
     }
-    m = base.match(/(?:^|[^\d])(\d{1,2})[.\-](\d{1,2})(?![\d.])/);
+    // "1.12" / "30.11" / "11,02": bisa tanggal.bulan atau bulan.tanggal -> ambil tanggal valid yang paling baru (<= hari ini)
+    m = base.match(/(?:^|[^\d])(\d{1,2})[.,\-](\d{1,2})(?![\d.])/);
     if (m) {
-      var b = valid(y, +m[1], +m[2]) || valid(y, +m[2], +m[1]) || valid(y - 1, +m[1], +m[2]);
-      if (b) return b;
+      var cands = [valid(y, +m[2], +m[1]), valid(y, +m[1], +m[2]), valid(y - 1, +m[2], +m[1]), valid(y - 1, +m[1], +m[2])]
+        .filter(Boolean).sort();
+      if (cands.length) return cands[cands.length - 1];
     }
     return fallback || todayStr;
   }
@@ -166,6 +168,15 @@
   }
 
   function extractME3N(rows, hr, c) {
+    // Kolom wajib agar kontrak bisa dibaca (masa berlaku menentukan kontrak aktif / berakhir)
+    var need = { item: 'Item', desc: 'Short Text', uom: 'Order Unit', cur: 'Currency', vs: 'Validity Per. Start', ve: 'Validity Period End', vendor: 'Vendor/supplying plant', pg: 'Purchasing Group' };
+    var miss = Object.keys(need).filter(function (k) { return c[k] == null; }).map(function (k) { return need[k]; });
+    if (miss.length) {
+      var hdr = (rows[hr] || []).map(function (h) { return String(h == null ? '' : h).toLowerCase().trim(); });
+      var isPO = hdr.indexOf('outline agreement') >= 0;
+      throw new Error('File ME3N belum lengkap — kolom wajib tidak ada: ' + miss.join(', ') + '.' +
+        (isPO ? ' File ini berisi daftar PO/Release Order (43xxxxxxxx), bukan kontrak OA. Tarik ME3N untuk dokumen kontrak (47xxxxxxxx) dengan layout yang memuat kolom di atas.' : ''));
+    }
     var out = [];
     for (var i = hr + 1; i < rows.length; i++) {
       var r = rows[i];
