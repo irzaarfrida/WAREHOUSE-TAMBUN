@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261201b'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261201d'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -131,7 +131,7 @@
     for (var i = 0; i < o.oa.length; i++) if (o.oa[i].key === key) return o.oa[i];
     return null;
   }
-  // OA bawaan: kontrak aktif PG utama (X07 lalu X02), baru PG lain
+  // OA bawaan: kontrak aktif PG utama (8D1 lalu 875), baru PG lain
   function defaultOA(o) { return o ? (o.bestOA || o.otherOA || o.oa[0] || null) : null; }
   function pgMain(pg) { return Model.PG_MAIN.indexOf(pg) >= 0; }
   function otherPGs() {
@@ -885,7 +885,7 @@
     var roHtml = co.roGroups.map(function (g) {
       var rows = g.items.map(function (x) {
         no++;
-        // OA: X07 dulu, lalu X02; PG lain disembunyikan di "Other"
+        // OA: 8D1 dulu, lalu 875; PG lain disembunyikan di "Other"
         var optOf = function (l) {
           return '<option value="' + esc(l.key) + '"' + (x.l && x.l.key === l.key ? ' selected' : '') + '>' + esc(l.po) + ' · ' + esc(l.pg) + ' · ' + fmtMoney(l.price, l.cur) + (l.active ? '' : ' · BERAKHIR') + '</option>';
         };
@@ -1702,7 +1702,7 @@
           'Display Options: pilih <b>Detail list</b>, Layout <b>dikosongkan</b>.', 'Data Source: <b>Database</b>.', 'Execute → export ke Excel.'] }) +
       card({ rem: R.oa, tc: 'ME3N', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3N',
         img: 'assets/tutorial/sap-me3n.png',
-        steps: ['Masukkan T-Code <b class="mono">ME3N</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Document Type (Multiple Selection): <b class="mono">ZFU</b>, <b class="mono">ZKC2</b>, <b class="mono">ZKC3</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Purchasing Group (Multiple Selection): <b class="mono">X07</b>, <b class="mono">X02</b>. Kontrak X10 &amp; X03 tidak perlu ditarik — data yang sudah ada di website dipertahankan otomatis.', 'Validity Key Date: akhir bulan berjalan — contoh <b class="mono">' + monthEnd + '</b>.', 'Execute → export ke Excel.'] }) +
+        steps: ['Masukkan T-Code <b class="mono">ME3N</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Document Type (Multiple Selection): <b class="mono">ZFU</b>, <b class="mono">ZKC2</b>, <b class="mono">ZKC3</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Purchasing Group (Multiple Selection): <b class="mono">8D1</b>, <b class="mono">875</b>. Kontrak PG lain tidak perlu ditarik — data yang sudah ada di website dipertahankan otomatis.', 'Validity Key Date: akhir bulan berjalan — contoh <b class="mono">' + monthEnd + '</b>.', 'Execute → export ke Excel.'] }) +
       '</div></div>';
     return guide +
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Aturan versi data</h4><ol class="steps">' +

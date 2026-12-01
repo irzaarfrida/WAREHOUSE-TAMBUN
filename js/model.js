@@ -37,9 +37,9 @@
     historyYear: null
   };
 
-  // Purchasing Group kontrak utama, urut prioritas (X07 = SCM PROC ZONA 1, X02 = REG1 PROC ZN 1&4).
-  // PG lain (X03, X10, ...) hanya muncul sebagai pilihan "Other".
-  var PG_MAIN = ['X07', 'X02'];
+  // Purchasing Group kontrak utama Field Tambun (Zona 7), urut prioritas: 8D1 lalu 875.
+  // PG lain hanya muncul sebagai pilihan "Other".
+  var PG_MAIN = ['8D1', '875'];
   function pgRank(pg) { var i = PG_MAIN.indexOf(String(pg || '').toUpperCase()); return i < 0 ? 99 : i; }
 
   function todayStr() {
@@ -98,10 +98,11 @@
           (zero ? ' (' + zero.toLocaleString('id-ID') + ' baris stok 0 di plant selain ' + homePlants.join('/') + ' diabaikan)' : '') + ', plant ' + (replaced.join(', ') || '-') +
           (skipped.length ? '. Dilewati (data lebih baru sudah ada): ' + skipped.join(', ') : ''));
       } else if (p.type === 'me3n') {
-        // File ME3N cukup ditarik Purchasing Group X07 & X02. PG lain (X10, X03) yang tidak ada di file baru
+        // File ME3N cukup ditarik Purchasing Group 8D1 & 875. PG lain yang tidak ada di file baru
         // dipertahankan dari data sebelumnya; PG yang ada di file baru diganti seluruhnya.
         // Kontrak dengan seri nomor (4 digit awal, mis. 4650/4600/4740) yang tidak ikut ditarik di file baru untuk PG tsb
         // (filter Document Type berbeda) dan masih berlaku juga dipertahankan agar tidak hilang.
+        (p.notes || []).forEach(function (n) { notes.push(n); });
         var prev = ds.oa && ds.oa.rows ? ds.oa.rows : [];
         var pgNew = {}, oaNew = {}, serNew = {}, today = todayStr(), lostOa = {}, keptSer = {};
         p.rows.forEach(function (x) { pgNew[x.pg || ''] = 1; oaNew[x.po] = 1; serNew[(x.pg || '') + '|' + String(x.po).slice(0, 4)] = 1; });
@@ -294,7 +295,7 @@
       o.aging = agingOf(hu);
       o.lastUse = Object.keys(hu).filter(function (ym) { return hu[ym] > 0; }).sort().pop() || null;
       o.ytd = o.useY[dataYear] || 0;
-      // kontrak: aktif dulu, lalu PG prioritas (X07 > X02 > lainnya), lalu harga termurah
+      // kontrak: aktif dulu, lalu PG prioritas (8D1 > 875 > lainnya), lalu harga termurah
       o.oa.sort(function (a, b) {
         if (a.active !== b.active) return a.active ? -1 : 1;
         if (a.pgRank !== b.pgRank) return a.pgRank - b.pgRank;

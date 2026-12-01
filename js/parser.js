@@ -168,31 +168,38 @@
   }
 
   function extractME3N(rows, hr, c) {
-    // Kolom wajib agar kontrak bisa dibaca (masa berlaku menentukan kontrak aktif / berakhir)
-    var need = { item: 'Item', desc: 'Short Text', uom: 'Order Unit', cur: 'Currency', vs: 'Validity Per. Start', ve: 'Validity Period End', vendor: 'Vendor/supplying plant', pg: 'Purchasing Group' };
-    var miss = Object.keys(need).filter(function (k) { return c[k] == null; }).map(function (k) { return need[k]; });
-    if (miss.length) {
-      var hdr = (rows[hr] || []).map(function (h) { return String(h == null ? '' : h).toLowerCase().trim(); });
-      var isPO = hdr.indexOf('outline agreement') >= 0;
-      throw new Error('File ME3N belum lengkap — kolom wajib tidak ada: ' + miss.join(', ') + '.' +
-        (isPO ? ' File ini berisi daftar PO/Release Order (43xxxxxxxx), bukan kontrak OA. Tarik ME3N untuk dokumen kontrak (47xxxxxxxx) dengan layout yang memuat kolom di atas.' : ''));
+    var notes = [];
+    var hdr = (rows[hr] || []).map(function (h) { return String(h == null ? '' : h).toLowerCase().replace(/\s+/g, ' ').trim(); });
+    var oaCol = hdr.indexOf('outline agreement');
+    // File daftar PO / Release Order (43xxxxxxxx) dengan kolom "Outline Agreement": nomor kontrak diambil dari kolom itu
+    var fromPO = oaCol >= 0 && c.ve == null;
+    if (c.vs == null || c.ve == null) {
+      notes.push('⚠ Kolom masa berlaku (Validity Per. Start / Validity Period End) tidak ada — semua kontrak dianggap masih berlaku. Tarik ME3N kontrak (47xxxxxxxx) dengan kolom tsb agar status aktif/berakhir akurat.');
     }
-    var out = [];
+    if (fromPO) notes.push('File berisi daftar PO/Release Order — kontrak dibaca dari kolom "Outline Agreement", harga dari PO terbaru per material.');
+    var out = [], byKey = {};
     for (var i = hr + 1; i < rows.length; i++) {
       var r = rows[i];
       if (!r) continue;
-      var po = str(r[c.po]), mat = str(r[c.material]);
+      var po = str(fromPO ? r[oaCol] : r[c.po]), mat = str(r[c.material]);
       if (!po || !mat) continue;
       var v = vendorSplit(r[c.vendor]);
-      out.push({
-        po: po, item: str(r[c.item]), vs: xlDate(r[c.vs]), ve: xlDate(r[c.ve]),
+      var row = {
+        po: po, item: fromPO ? '' : str(r[c.item]), vs: xlDate(r[c.vs]), ve: xlDate(r[c.ve]),
         m: mat, d: str(r[c.desc]), u: str(r[c.uom]), price: num(r[c.price]),
         cur: str(r[c.cur]) || 'IDR', tgtHdr: num(r[c.tgtHdr]), rel: num(r[c.rel]), open: num(r[c.open]),
         openQty: num(r[c.openQty]), tgtQty: num(r[c.tgtQty]), pg: str(r[c.pg]), docDate: xlDate(r[c.docDate]),
         vendor: v.name, vendorCode: v.code, totalOpen: num(r[c.totalOpen])
-      });
+      };
+      if (fromPO) {
+        row.refPO = str(r[c.po]);
+        var k = po + '|' + mat, prev = byKey[k];
+        if (prev) { if ((row.docDate || '') >= (prev.docDate || '')) out[out.indexOf(prev)] = byKey[k] = row; continue; }
+        byKey[k] = row;
+      }
+      out.push(row);
     }
-    return { type: 'me3n', rows: out };
+    return { type: 'me3n', rows: out, notes: notes };
   }
 
   function extractMB51(rows, hr, c) {
