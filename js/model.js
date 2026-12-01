@@ -107,6 +107,7 @@
         var pgNew = {}, oaNew = {}, serNew = {}, today = todayStr(), lostOa = {}, keptSer = {};
         p.rows.forEach(function (x) { pgNew[x.pg || ''] = 1; oaNew[x.po] = 1; serNew[(x.pg || '') + '|' + String(x.po).slice(0, 4)] = 1; });
         var keep = prev.filter(function (x) {
+          if (/^43/.test(String(x.po))) return false; // nomor PO/Release Order (43xxxxxxxx) bukan kontrak — buang data lama yang salah format
           if (!pgNew[x.pg || '']) return true;
           if (oaNew[x.po] || (x.ve && x.ve < today)) return false;
           if (!serNew[(x.pg || '') + '|' + String(x.po).slice(0, 4)]) { keptSer[x.po] = 1; return true; }
