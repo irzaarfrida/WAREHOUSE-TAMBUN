@@ -235,9 +235,132 @@
       det: { m: det, mt: mt, plants: Object.keys(dPlants).sort(), min: dmin, max: dmax, rows: nDet } };
   }
 
+  // ---------- Monitoring Kontrak Zona 7 (file Excel dari PIC Zona 7) ----------
+  // Sheet rekap: kolom NO OA, JUDUL PEKERJAAN, VENDOR, NILAI KONTRAK, REALISASI, SISA NILAI, JANGKA WAKTU MULAI/AKHIR, AMANDEMEN ...
+  // Sheet per nomor OA (nama sheet = nomor OA): daftar Kimap, Short Text, UOM, Nett Price + blok "DATA REALISASI KONTRAK".
+  function isZ7Row(row) {
+    var h = (row || []).map(normHead);
+    return h.indexOf('no oa') >= 0 && h.some(function (x) { return /nilai kontrak/.test(x); });
+  }
+  function isOA(v) { return /^\d{10}$/.test(str(v)); }
+  function dmy(s) { var m = String(s).match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/); return m ? m[3] + '-' + pad(+m[2]) + '-' + pad(+m[1]) : null; }
+  function anyDate(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return v > 20000 && v < 80000 ? xlDate(v) : null;
+    if (v instanceof Date) return xlDate(v);
+    return dmy(v) || (/^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10) : null);
+  }
+  function z7Labels(rows, hr) {
+    var isData = function (r) { return !r || r.some(function (v) { return isOA(v); }); };
+    var hdrRows = [];
+    if (hr > 0 && !isData(rows[hr - 1])) hdrRows.push(rows[hr - 1]);
+    hdrRows.push(rows[hr]);
+    var sub = rows[hr + 1] && !isData(rows[hr + 1]) ? rows[hr + 1] : null;
+    if (sub) hdrRows.push(sub);
+    var n = 0; hdrRows.forEach(function (r) { n = Math.max(n, r.length); });
+    var labels = [];
+    for (var j = 0; j < n; j++) labels.push([]);
+    hdrRows.forEach(function (r, ri) {
+      var below = hdrRows[ri + 1], carry = '';
+      for (var j = 0; j < n; j++) {
+        var v = normHead(r[j]);
+        if (v) carry = v;
+        else if (below && normHead(below[j])) v = carry; // sel gabungan (merge) di atas sub-judul
+        else carry = '';
+        if (v && /^[a-z]/.test(v)) labels[j].push(v);
+      }
+    });
+    return { labels: labels.map(function (l) { return l.join(' '); }), last: hr + (sub ? 1 : 0) };
+  }
+  function extractZ7(XLSX, wb) {
+    var byPo = {}, items = [], upd = null, sheets = [];
+    function pick(labels, test) { for (var j = 0; j < labels.length; j++) if (test(labels[j])) return j; return -1; }
+    wb.SheetNames.forEach(function (sn) {
+      var rows = sheetRows(XLSX, wb.Sheets[sn]);
+      if (isOA(sn)) { // sheet per OA: item kontrak + info kontrak
+        var po = str(sn), hi = -1, c = {};
+        for (var r = 0; r < Math.min(rows.length, 15); r++) {
+          var h = (rows[r] || []).map(normHead);
+          if (h.indexOf('kimap') >= 0) { hi = r; c = { no: h.indexOf('no'), m: h.indexOf('kimap'), d: h.indexOf('short text'), u: h.indexOf('uom'), p: h.indexOf('nett price') }; break; }
+        }
+        if (hi < 0) return;
+        var info = { po: po };
+        for (var i = hi + 1; i < rows.length; i++) {
+          var row = rows[i] || [], m = str(row[c.m]);
+          if (/^[A-Z]\d{5,}/i.test(m)) items.push({ po: po, item: str(row[c.no]), m: m.toUpperCase(), d: c.d >= 0 ? str(row[c.d]) : '', u: c.u >= 0 ? str(row[c.u]) : '', price: c.p >= 0 ? num(row[c.p]) : 0 });
+          var line = row.map(function (v) { return v == null ? '' : String(v); }).join(' ');
+          var li = -1; row.forEach(function (v, j) { if (li < 0 && /nilai kontrak/i.test(String(v == null ? '' : v))) li = j; });
+          if (li >= 0) { var nv = row.slice(li + 1).filter(function (v) { return typeof v === 'number' && v > 1000; })[0]; if (nv) info.nilai = nv; }
+          var ai = -1; row.forEach(function (v, j) { if (ai < 0 && /^amandemen/i.test(String(v == null ? '' : v).trim())) ai = j; });
+          if (ai >= 0) { var at = row.slice(ai + 1).filter(function (v) { return v != null && String(v).trim(); }).map(String).join(' ').replace(/^[:\s]+/, '').replace(/\s+/g, ' ').trim(); if (at && at !== '-') info.amd = at; }
+          else if (info.amd && row.slice(c.p + 1).some(function (v) { return /^\s*:\s*I/.test(String(v == null ? '' : v)); })) info.amd += '; ' + row.slice(c.p + 1).filter(function (v) { return v != null && String(v).trim(); }).map(String).join(' ').replace(/^[:\s]+/, '').replace(/\s+/g, ' ').trim();
+          var mm = line.match(/(\d{1,2}\.\d{1,2}\.\d{4})\s*s\/d\s*(\d{1,2}\.\d{1,2}\.\d{4})/i);
+          if (mm && /pelaksanaan|perjanjian/i.test(line)) { info.vs = info.vs || dmy(mm[1]); var e = dmy(mm[2]); if (!info.ve || e > info.ve) info.ve = e; }
+        }
+        if (!byPo[po]) byPo[po] = { po: po, fromSheet: true };
+        ['nilai', 'vs', 've', 'amd'].forEach(function (k) { if (info[k] != null && byPo[po][k] == null) byPo[po][k] = info[k]; });
+        return;
+      }
+      var hr = -1;
+      for (var r2 = 0; r2 < Math.min(rows.length, 12); r2++) if (isZ7Row(rows[r2])) { hr = r2; break; }
+      if (hr < 0) return;
+      sheets.push(sn);
+      for (var r3 = 0; r3 <= hr + 1 && r3 < rows.length; r3++) (rows[r3] || []).forEach(function (v) { var d = v instanceof Date || typeof v === 'number' ? anyDate(v) : null; if (d && d > '2020' && (!upd || d > upd)) upd = d; });
+      var L = z7Labels(rows, hr), lb = L.labels;
+      var col = {
+        po: pick(lb, function (x) { return /(^| )no oa$/.test(x); }),
+        title: pick(lb, function (x) { return /judul/.test(x); }),
+        vendor: pick(lb, function (x) { return /(^| )vendor$/.test(x); }),
+        dt: pick(lb, function (x) { return /delivery/.test(x); }),
+        tkdn: pick(lb, function (x) { return /tkdn/.test(x); }),
+        nilai: pick(lb, function (x) { return /nilai kontrak/.test(x) && !/realisasi|sisa|amandemen/.test(x); }),
+        real: pick(lb, function (x) { return /realisasi/.test(x); }),
+        sisa: pick(lb, function (x) { return /sisa nilai/.test(x) && !/%/.test(x); }),
+        vs: pick(lb, function (x) { return /mulai/.test(x) && !/amandemen/.test(x); }),
+        ve: pick(lb, function (x) { return /akhir/.test(x) && !/amandemen/.test(x); }),
+        status: pick(lb, function (x) { return /(^| )status$/.test(x); }),
+        asal: pick(lb, function (x) { return /asal/.test(x); }),
+        ket: pick(lb, function (x) { return /keterangan/.test(x); })
+      };
+      var amW = [], amN = [];
+      lb.forEach(function (x, j) { if (/amandemen/.test(x)) { if (/nilai/.test(x)) amN.push(j); else amW.push(j); } });
+      if (col.po < 0) return;
+      for (var i2 = L.last + 1; i2 < rows.length; i2++) {
+        var w = rows[i2] || [], po2 = str(w[col.po]);
+        if (!isOA(po2)) continue;
+        var get = function (k) { return col[k] >= 0 ? w[col[k]] : null; };
+        var veAwal = anyDate(get('ve')), ve = veAwal;
+        amW.forEach(function (j) { var d = anyDate(w[j]); if (d && (!ve || d > ve)) ve = d; });
+        var amNilai = 0; amN.forEach(function (j) { if (typeof w[j] === 'number') amNilai += w[j]; });
+        var rec = {
+          po: po2, title: str(get('title')).replace(/\s+/g, ' '), vendor: str(get('vendor')), dt: num(get('dt')) || null,
+          tkdn: get('tkdn') == null || get('tkdn') === '' ? null : num(get('tkdn')),
+          nilai: num(get('nilai')) + amNilai, real: num(get('real')), sisa: get('sisa') == null || get('sisa') === '' ? null : num(get('sisa')),
+          vs: anyDate(get('vs')), ve: ve, veAwal: veAwal, status: str(get('status')).toUpperCase(), asal: str(get('asal')), ket: str(get('ket')), sheet: sn
+        };
+        if (rec.tkdn != null && rec.tkdn > 1) rec.tkdn = rec.tkdn / 100; // TKDN ditulis 19.25 atau 0.1925
+        // sheet yang lebih belakang (mis. "... (Update)") menimpa data OA yang sama
+        var old = byPo[po2] || {};
+        Object.keys(rec).forEach(function (k) { if (rec[k] === '' || rec[k] == null) delete rec[k]; });
+        byPo[po2] = Object.assign({}, old, rec, { fromSheet: false });
+      }
+    });
+    var rowsOut = Object.keys(byPo).map(function (k) { return byPo[k]; });
+    if (!sheets.length) throw new Error('File Monitoring Kontrak Zona 7 tidak memuat sheet rekap (kolom NO OA & NILAI KONTRAK).');
+    return { type: 'z7', rows: rowsOut, items: items, date: upd, sheets: sheets };
+  }
+
   function parseFile(XLSX, buf, name, lastModified) {
     var data = new Uint8Array(buf);
     var wb0 = XLSX.read(data, { type: 'array', sheetRows: 12 });
+    var fb = lastModified ? new Date(lastModified).toISOString().slice(0, 10) : null;
+    var isZ7 = wb0.SheetNames.some(function (sn) { return sheetRows(XLSX, wb0.Sheets[sn]).some(isZ7Row); });
+    if (isZ7) {
+      var z = extractZ7(XLSX, XLSX.read(data, { type: 'array', dense: true, cellDates: false }));
+      var base = String(name || '').replace(/\.[^.]+$/, '');
+      var hasNameDate = /(^|[^\d])\d{1,2}[.,\-]\d{1,2}(?![\d.])|\d{6,8}/.test(base);
+      return { name: name, date: hasNameDate ? guessDate(name, fb) : (z.date || guessDate(name, fb)), parts: [z] };
+    }
     var found = [];
     wb0.SheetNames.forEach(function (sn) {
       var rows = sheetRows(XLSX, wb0.Sheets[sn]);
@@ -250,7 +373,6 @@
       throw new Error('Format tidak dikenali. Pastikan file berisi export SAP MB52/ZMB52, ME3M/ME3N, atau MB51 dengan baris judul kolom asli.');
     }
     var wb = XLSX.read(data, { type: 'array', sheets: found.map(function (f) { return f.sheet; }), dense: true });
-    var fb = lastModified ? new Date(lastModified).toISOString().slice(0, 10) : null;
     var parts = found.map(function (f) {
       var rows = sheetRows(XLSX, wb.Sheets[f.sheet]);
       var res = f.type === 'mb52' ? extractMB52(rows, f.hr, f.map)

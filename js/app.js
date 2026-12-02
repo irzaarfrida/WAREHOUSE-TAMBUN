@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261202a'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261202b'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -375,6 +375,7 @@
     function k(on, label, val, sub) { items.push('<div class="kpi"><div class="k"><i class="dot ' + (on ? 'on' : '') + '"></i> ' + esc(label) + '</div><div class="v" style="font-size:18px">' + esc(val) + '</div><div class="s">' + esc(sub || '') + '</div></div>'); }
     k(nPlants, 'Stok MB52', nPlants ? (homeDate ? fmtDate(homeDate) : '—') : '—', nPlants ? nPlants + ' plant' : 'belum ada data');
     k(ds.oa, 'Kontrak ME3M', ds.oa ? fmtDate(ds.oa.date) : '—', ds.oa ? 'tanggal data' : 'belum ada data');
+    k(ds.z7, 'Kontrak Zona 7', ds.z7 ? fmtDate(ds.z7.date) : '—', ds.z7 ? ds.z7.rows.length + ' kontrak · nilai & masa berlaku' : 'belum ada data');
     k(ds.mb51, 'Pemakaian MB51', ds.mb51 ? 's/d ' + fmtDate(ds.mb51.max) : '—', hp.length ? 'Home: Field ' + homeName() + ' (' + hp.join('/') + ')' : '');
     var fs = canFleet() || isLihat() ? fleet().stats() : null;
     if (fs) k(true, 'Angkutan Berat', fs.total + ' reservasi', fs.month + ' · ' + fs.today + ' terjadwal hari ini');
@@ -686,11 +687,12 @@
       var usedPct = h.tgtHdr > 0 ? Math.min(100, Math.max(0, (1 - h.totalOpen / h.tgtHdr) * 100)) : null;
       return '<a class="card oa-card" href="#/kontrak/' + esc(h.po) + '">' +
         '<div class="toolbar"><span class="po">' + esc(h.po) + '</span><span class="spacer"></span>' +
-        (h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · ' + dl + ' hari</span>' : '<span class="badge bad">Berakhir</span>') + '</div>' +
+        (!h.ve ? '<span class="badge" title="Masa berlaku tidak ada di file ME3M maupun List Kontrak Zona 7">Masa berlaku ?</span>' : h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · ' + dl + ' hari</span>' : '<span class="badge bad">Berakhir</span>') + '</div>' +
         '<div class="vendor">' + esc(h.vendor) + '</div>' +
+        (h.title ? '<div class="small muted" style="margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="' + esc(h.title) + '">' + esc(h.title) + '</div>' : '') +
         (st.cat ? '<div class="cat">' + esc(st.cat) + '</div>' : '') +
         '<div class="meta"><span><b>' + h.lines.length + '</b> item</span><span><b>' + st.used + '</b> pernah dipakai ' + esc(homeName()) + '</span>' + (st.zero ? '<span style="color:var(--warn)"><b>' + st.zero + '</b> stok ' + esc(homeName()) + ' habis</span>' : '') + '</div>' +
-        '<div class="meta"><span>s/d <b>' + fmtDate(h.ve) + '</b></span><span>PG <b>' + esc(h.pg) + '</b></span><span>Sisa nilai <b>' + fmtBig(h.totalOpen, h.cur) + '</b></span></div>' +
+        '<div class="meta"><span>s/d <b>' + fmtDate(h.ve) + '</b></span><span>PG <b>' + esc(h.pg) + '</b></span><span>Sisa nilai <b>' + (h.tgtHdr > 0 || h.totalOpen > 0 ? fmtBig(h.totalOpen, h.cur) : '—') + '</b></span></div>' +
         (usedPct != null ? '<div class="progress" title="Terpakai ' + nf0.format(usedPct) + '% dari nilai kontrak"><i style="width:' + usedPct.toFixed(1) + '%"></i></div>' : '') +
         '</a>';
     }).join('');
@@ -720,13 +722,14 @@
     var st = oaStats(h), dl = daysLeft(h.ve);
     view.innerHTML =
       '<div style="margin-bottom:12px"><a class="btn sm" href="#/kontrak">' + ICON.back + ' Semua kontrak</a></div>' +
-      '<div class="card head-card"><div><div class="mono muted">Outline Agreement · PG ' + esc(h.pg) + ' · Vendor ' + esc(h.vendorCode) + '</div><h2>' + esc(h.vendor) + '</h2>' +
+      '<div class="card head-card"><div><div class="mono muted">Outline Agreement · PG ' + esc(h.pg) + ' · Vendor ' + esc(h.vendorCode) + '</div><h2>' + esc(h.vendor) + '</h2>' + (h.title ? '<div style="margin:4px 0 6px">' + esc(h.title) + '</div>' : '') +
+      (h.z7 ? '<div class="small muted">' + [h.z7.status ? 'Status Zona 7: <b>' + esc(h.z7.status) + '</b>' : '', h.z7.dt ? 'Delivery time <b>' + h.z7.dt + ' hari</b>' : '', h.z7.tkdn != null ? 'TKDN <b>' + nf0.format(h.z7.tkdn * 100) + '%</b>' : '', h.z7.asal ? 'Asal kontrak <b>' + esc(h.z7.asal) + '</b>' : '', h.z7.real ? 'Realisasi <b>' + fmtBig(h.z7.real, 'IDR') + '</b>' : '', h.z7.veAwal && h.z7.veAwal !== h.z7.ve ? 'Akhir awal ' + fmtDate(h.z7.veAwal) + ' → amandemen ' + fmtDate(h.z7.ve) : '', h.z7.amd ? 'Amandemen: ' + esc(h.z7.amd) : '', h.z7.ket ? esc(h.z7.ket) : ''].filter(Boolean).join(' · ') + '</div>' : '') +
       '<div class="meta muted">' + esc(st.cat) + '</div></div>' +
-      '<div>' + (h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · sisa ' + dl + ' hari</span>' : '<span class="badge bad">Kontrak berakhir</span>') + '</div></div>' +
+      '<div>' + (!h.ve ? '<span class="badge">Masa berlaku tidak ada di ME3M / List Kontrak Zona 7</span>' : h.active ? '<span class="badge ' + (dl < 60 ? 'warn' : 'ok') + '">Aktif · sisa ' + dl + ' hari</span>' : '<span class="badge bad">Kontrak berakhir</span>') + '</div></div>' +
       '<div class="kpis" style="margin:14px 0">' +
       '<div class="kpi"><div class="k">Masa berlaku</div><div class="v" style="font-size:16px">' + fmtDate(h.vs) + ' – ' + fmtDate(h.ve) + '</div></div>' +
       '<div class="kpi"><div class="k">Nilai kontrak</div><div class="v">' + fmtBig(h.tgtHdr, h.cur) + '</div></div>' +
-      '<div class="kpi"><div class="k">Sisa nilai</div><div class="v" style="color:var(--brand)">' + fmtBig(h.totalOpen, h.cur) + '</div><div class="s">' + (h.tgtHdr > 0 ? nf0.format(h.totalOpen / h.tgtHdr * 100) + '% tersisa' : '') + '</div></div>' +
+      '<div class="kpi"><div class="k">Sisa nilai</div><div class="v" style="color:var(--brand)">' + (h.tgtHdr > 0 || h.totalOpen > 0 ? fmtBig(h.totalOpen, h.cur) : '—') + '</div><div class="s">' + (h.tgtHdr > 0 ? nf0.format(h.totalOpen / h.tgtHdr * 100) + '% tersisa' : '') + '</div></div>' +
       '<div class="kpi"><div class="k">Item kontrak</div><div class="v">' + h.lines.length + '</div><div class="s">' + st.used + ' pernah dipakai ' + esc(homeName()) + '</div></div>' +
       '</div>' +
       '<div class="card card-pad toolbar" style="margin-bottom:12px">' +
@@ -1337,8 +1340,8 @@
   }
 
   // ================= Halaman: Data =================
-  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME3M', mb51: 'Pemakaian — MB51' };
-  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME3M', mb51: 'pemakaian MB51' };
+  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME3M', mb51: 'Pemakaian — MB51', z7: 'Monitoring Kontrak — Zona 7' };
+  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME3M', mb51: 'pemakaian MB51', z7: 'kontrak Zona 7' };
   // Owner Utama & Co-Owner boleh mengubah data; hanya Owner Utama yang mengatur token & pengguna
   function isOwner() { return !!(S.user && Vault.isEditor(S.user.role)); }
   function isMainOwner() { return !!(S.user && S.user.role === 'owner'); }
@@ -1548,6 +1551,7 @@
       var info = v.info || {};
       var det = type === 'stock' ? info.plants + ' plant · ' + nf0.format(info.rows || 0) + ' baris'
         : type === 'oa' ? nf0.format(info.rows || 0) + ' item kontrak'
+          : type === 'z7' ? nf0.format(info.rows || 0) + ' kontrak · ' + nf0.format(info.items || 0) + ' item material'
           : nf0.format(info.materials || 0) + ' material · ' + fmtDate(info.min) + ' – ' + fmtDate(info.max);
       var unpub = S.pending && S.pending.files[Vault.snapPath(v.id)];
       return '<div class="ver' + (isAct ? ' active' : '') + '"><div class="toolbar" style="gap:6px"><b>Data ' + fmtDate(v.date) + '</b>' +
@@ -1567,7 +1571,7 @@
     var owner = isOwner();
     view.innerHTML = pendingBanner() + statusCard() + (owner ? remindersCard() : '') +
       (owner
-        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update data SAP</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
+        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update data SAP</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, List Kontrak Zona 7). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
         : '<div class="card card-pad muted">Hanya <b>Owner</b> yang dapat meng-upload data SAP. Di bawah ini versi data yang sedang dipakai website.</div>') +
       (S.lastLog ? '<div class="log" style="margin-top:14px">' + esc(S.lastLog) + '</div>' : '') +
       '<div class="ds-grid" style="margin-top:18px">' + Vault.TYPES.map(versionsCard).join('') + '</div>' +
@@ -1648,7 +1652,7 @@
     var prevEnd = isoLocal(new Date(now.getFullYear(), now.getMonth(), 0));
     var prevName = BULAN[new Date(now.getFullYear(), now.getMonth() - 1, 1).getMonth()];
     function last(t) { return (S.man.versions[t] || [])[0] || null; }
-    var st = last('stock'), mb = last('mb51'), oa = last('oa');
+    var st = last('stock'), mb = last('mb51'), oa = last('oa'), z7 = last('z7');
     var mbMax = mb && mb.info && mb.info.max;
     return [
       { type: 'stock', tc: 'ZMB52', ok: !!(st && st.date >= today),
@@ -1656,7 +1660,9 @@
       { type: 'mb51', tc: 'ZMB51', ok: !!(mbMax && mbMax >= prevEnd),
         msg: mbMax && mbMax >= prevEnd ? 'Pemakaian s/d ' + fmtDate(mbMax) + ' sudah lengkap' : 'Pemakaian bulan ' + prevName + ' belum ditarik' + (mbMax ? ' (data s/d ' + fmtDate(mbMax) + ')' : '') },
       { type: 'oa', tc: 'ME3M', ok: !!(oa && oa.date >= monthStart),
-        msg: oa && oa.date >= monthStart ? 'Kontrak bulan ' + BULAN[now.getMonth()] + ' sudah ditarik' : 'Kontrak bulan ' + BULAN[now.getMonth()] + ' belum ditarik' + (oa ? ' (terakhir ' + fmtDate(oa.date) + ')' : '') }
+        msg: oa && oa.date >= monthStart ? 'Kontrak bulan ' + BULAN[now.getMonth()] + ' sudah ditarik' : 'Kontrak bulan ' + BULAN[now.getMonth()] + ' belum ditarik' + (oa ? ' (terakhir ' + fmtDate(oa.date) + ')' : '') },
+      { type: 'z7', tc: 'KONTRAK Z7', ok: !!(z7 && z7.date >= monthStart),
+        msg: z7 && z7.date >= monthStart ? 'List Kontrak Zona 7 bulan ' + BULAN[now.getMonth()] + ' sudah diupload' : 'List Kontrak Zona 7 bulan ' + BULAN[now.getMonth()] + ' belum diupload' + (z7 ? ' (terakhir ' + fmtDate(z7.date) + ')' : '') }
     ];
   }
   function remindersCard() {
@@ -1684,12 +1690,12 @@
         '<div class="guide-title">' + o.title + '</div>' +
         '<ol class="steps small">' + o.steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>' +
         '<div class="guide-name">Simpan / rename file: <b class="mono">' + o.file + '</b></div>' +
-        '<details class="guide-shot"><summary>Lihat contoh layar SAP</summary><a href="' + o.img + '" target="_blank" rel="noopener"><img src="' + o.img + '" alt="Layar SAP ' + o.tc + '" loading="lazy"></a></details>' +
+        (o.img ? '<details class="guide-shot"><summary>Lihat contoh layar SAP</summary><a href="' + o.img + '" target="_blank" rel="noopener"><img src="' + o.img + '" alt="Layar SAP ' + o.tc + '" loading="lazy"></a></details>' : '') + (o.extra || '') +
         (o.rem ? '<div class="guide-status ' + (o.rem.ok ? 'ok' : 'due') + '">' + (o.rem.ok ? '✓ ' : '● ') + esc(o.rem.msg) + '</div>' : '') + '</div>';
     }
     var guide = !owner ? '' :
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Panduan tarik data SAP</h4>' +
-      '<p class="small muted" style="margin-top:0">Tarik 3 file di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
+      '<p class="small muted" style="margin-top:0">Tarik 3 file SAP + 1 file List Kontrak dari Zona 7 di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
       '<div class="guide-grid">' +
       card({ rem: R.stock, tc: 'ZMB52', title: 'Stok semua Field', freq: 'Setiap hari', freqCls: 'ok', file: tag + '_ZMB52',
         img: 'assets/tutorial/sap-zmb52.png',
@@ -1703,6 +1709,12 @@
       card({ rem: R.oa, tc: 'ME3M', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3M',
         img: 'assets/tutorial/sap-me3m.jpg',
         steps: ['Masukkan T-Code <b class="mono">ME3M</b>.', 'Plant: klik tanda panah (Multiple Selection) lalu pilih <b class="mono">W201</b>, <b class="mono">W202</b>, <b class="mono">W204</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Delivery Date: mulai <b class="mono">01.01.2021</b> hingga akhir tahun berjalan — contoh <b class="mono">01.01.2021</b> s/d <b class="mono">31.12.' + (new Date().getFullYear() + 1) + '</b>.', 'Execute → export ke Excel.'] }) +
+      card({ rem: R.z7, tc: 'KONTRAK Z7', title: 'Monitoring Kontrak Zona 7', freq: 'Setiap bulan', freqCls: 'ro', file: tag + '_KONTRAK_Z7',
+        steps: ['Minta file <b>List Kontrak Zona 7</b> terbaru ke PIC Zona 7: <b>Mba Elmi</b> — WhatsApp <a href="https://wa.me/6289525089846" target="_blank" rel="noopener">+62 895-2508-9846</a>.',
+          'Pastikan file berisi sheet rekap kontrak (kolom <b>NO OA</b>, <b>NILAI KONTRAK</b>, <b>REALISASI</b>, <b>SISA NILAI KONTRAK</b>, <b>JANGKA WAKTU</b>, <b>AMANDEMEN</b>) dan sheet per nomor OA (Kimap, Short Text, UOM, Nett Price).',
+          'Jangan ubah susunan kolom; file dikenali otomatis dari judul kolomnya.',
+          'Upload di kotak upload di atas — boleh bersama file SAP lain.'],
+        extra: '<div class="small muted" style="margin-top:8px">Dipakai untuk melengkapi kontrak ME3M: masa berlaku (termasuk amandemen), nilai &amp; sisa nilai kontrak, judul pekerjaan, serta item kontrak yang tidak ada di ME3M. Tanggal data diambil dari tanggal update di dalam file bila nama file tidak berisi tanggal.</div>' }) +
       '</div></div>';
     return guide +
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Aturan versi data</h4><ol class="steps">' +
@@ -1954,7 +1966,7 @@
         log.push('✓ ' + p.name + ' (tanggal data ' + p.date + ')\n   ' + notes.join('\n   '));
         p.parts.forEach(function (pt) {
           if (pt.changed === false) { log.push('   ↳ tidak ada perubahan stok → tidak dibuat versi baru'); return; }
-          var t = pt.type === 'me3n' ? 'oa' : pt.type === 'mb52' ? 'stock' : 'mb51';
+          var t = pt.type === 'me3n' ? 'oa' : pt.type === 'mb52' ? 'stock' : pt.type === 'z7' ? 'z7' : 'mb51';
           var x = touched[t] || (touched[t] = { date: p.date, files: [] });
           if (p.date > x.date) x.date = p.date;
           if (x.files.indexOf(p.name) < 0) x.files.push(p.name);
@@ -2251,7 +2263,7 @@
     return data;
   }
   async function loadData() {
-    var ds = { stock: null, oa: null, mb51: null };
+    var ds = { stock: null, oa: null, mb51: null, z7: null };
     for (var i = 0; i < Vault.TYPES.length; i++) {
       var type = Vault.TYPES[i], v = Vault.activeVersion(S.man, type);
       if (!v) continue;

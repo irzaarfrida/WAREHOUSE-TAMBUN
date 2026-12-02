@@ -121,6 +121,10 @@
         ds.oa = { date: parsed.date, file: parsed.name, rows: p.rows.concat(keep), kept: keep.length ? { pg: Object.keys(keptPg).sort(), rows: keep.length, from: ds.oa.date } : null };
         notes.push('Kontrak ME3M: ' + p.rows.length.toLocaleString('id-ID') + ' item kontrak (PG ' + Object.keys(pgNew).filter(Boolean).sort().join(', ') + ')' +
           (keep.length ? ' + ' + keep.length.toLocaleString('id-ID') + ' item PG ' + Object.keys(keptPg).sort().join(', ') + ' dipertahankan dari data ' + (ds.oa.kept.from || 'sebelumnya') : ''));
+      } else if (p.type === 'z7') {
+        ds.z7 = { date: parsed.date, file: parsed.name, rows: p.rows, items: p.items || [], sheets: p.sheets || [] };
+        var nAkt = p.rows.filter(function (x) { return x.ve && x.ve >= todayStr(); }).length;
+        notes.push('Monitoring Kontrak Zona 7: ' + p.rows.length + ' kontrak (' + nAkt + ' masih berlaku), ' + (p.items || []).length + ' item material dari sheet per OA. Sheet rekap: ' + (p.sheets || []).join(', '));
       } else if (p.type === 'mb51') {
         if (/mb52|me3[nm]/i.test(parsed.name)) notes.push('⚠ Nama file "' + parsed.name + '" tidak sesuai isinya — isi file dikenali sebagai MB51 (pemakaian) dan diproses sebagai MB51. Sebaiknya beri nama mis. ' + parsed.date.slice(5, 7) + '.' + parsed.date.slice(8, 10) + '_ZMB51.XLSX');
         var cur51 = ds.mb51 || { files: [], agg: {}, min: null, max: null };
@@ -211,8 +215,7 @@
     }
 
     var oaMap = new Map();
-    if (ds.oa) {
-      ds.oa.rows.forEach(function (l) {
+    function addLine(l) {
         var o = mat(l.m);
         if (!o.d) { o.d = l.d; o.u = l.u; }
         var line = Object.assign({ key: l.po + '/' + l.item, active: !l.ve || l.ve >= today }, l);
@@ -229,6 +232,37 @@
         if ((l.totalOpen || 0) > (h.totalOpen || 0)) h.totalOpen = l.totalOpen;
         if ((l.tgtHdr || 0) > (h.tgtHdr || 0)) h.tgtHdr = l.tgtHdr;
         h.lines.push(line);
+        return line;
+    }
+    if (ds.oa) ds.oa.rows.forEach(addLine);
+    // Monitoring Kontrak Zona 7: lengkapi masa berlaku (termasuk amandemen), nilai & sisa nilai, judul pekerjaan;
+    // kontrak/item yang tidak ada di ME3M ditambahkan dari sheet per OA.
+    if (ds.z7 && ds.z7.rows) {
+      var zItems = {};
+      (ds.z7.items || []).forEach(function (it) { (zItems[it.po] = zItems[it.po] || []).push(it); });
+      ds.z7.rows.forEach(function (z) {
+        var h = oaMap.get(z.po);
+        var have = {};
+        if (h) h.lines.forEach(function (ln) { have[ln.m] = 1; });
+        (zItems[z.po] || []).forEach(function (it) {
+          if (have[it.m]) return;
+          have[it.m] = 1;
+          var ln = addLine({ po: z.po, item: it.item, m: it.m, d: it.d, u: it.u, price: it.price, cur: 'IDR', vs: z.vs || null, ve: z.ve || null,
+            pg: (h && h.pg) || '', vendor: z.vendor || (h && h.vendor) || '', vendorCode: (h && h.vendorCode) || '', src: 'z7' });
+          if (!ln.pg) { ln.pgRank = PG_MAIN.length; ln.main = true; }
+          h = oaMap.get(z.po);
+        });
+        if (!h) return;
+        h.z7 = z;
+        if (z.title) h.title = z.title;
+        if (!h.vendor && z.vendor) h.vendor = z.vendor;
+        if (z.vs && !h.vs) h.vs = z.vs;
+        if (z.ve) { h.ve = z.ve; h.active = z.ve >= today; }
+        if (z.nilai) h.tgtHdr = z.nilai;
+        if (z.sisa != null) h.totalOpen = z.sisa;
+        else if (z.nilai && z.real != null) h.totalOpen = z.nilai - z.real;
+        h.lines.forEach(function (ln) { if (!ln.ve && z.ve) { ln.ve = z.ve; ln.active = z.ve >= today; } if (!ln.vs && z.vs) ln.vs = z.vs; });
+        if (!h.main && h.lines.some(function (ln) { return ln.main; })) h.main = true;
       });
     }
 
