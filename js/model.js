@@ -40,6 +40,9 @@
   // Purchasing Group kontrak utama Field Tambun (Zona 7), urut prioritas: 8D1 lalu 875.
   // PG lain hanya muncul sebagai pilihan "Other".
   var PG_MAIN = ['8D1', '875'];
+  // Purchasing Group kontrak Rantau / Zona 1 (X07 SCM PROC ZONA 1, X02 REG1 PROC ZN 1&4, X03, X10) — tidak dipakai di Tambun
+  var PG_EXCLUDE = ['X07', 'X02', 'X03', 'X10'];
+  function pgExcluded(pg) { return PG_EXCLUDE.indexOf(String(pg || '').toUpperCase()) >= 0; }
   function pgRank(pg) { var i = PG_MAIN.indexOf(String(pg || '').toUpperCase()); return i < 0 ? 99 : i; }
 
   function todayStr() {
@@ -103,10 +106,15 @@
         // Kontrak dengan seri nomor (4 digit awal, mis. 4650/4600/4740) yang tidak ikut ditarik di file baru untuk PG tsb
         // (filter Document Type berbeda) dan masih berlaku juga dipertahankan agar tidak hilang.
         (p.notes || []).forEach(function (n) { notes.push(n); });
+        var nEx = p.rows.length;
+        p.rows = p.rows.filter(function (x) { return !pgExcluded(x.pg); });
+        nEx -= p.rows.length;
+        if (nEx) notes.push(nEx.toLocaleString('id-ID') + ' item kontrak Rantau / Zona 1 (PG ' + PG_EXCLUDE.join(', ') + ') dibuang.');
         var prev = ds.oa && ds.oa.rows ? ds.oa.rows : [];
         var pgNew = {}, oaNew = {}, serNew = {}, today = todayStr(), lostOa = {}, keptSer = {};
         p.rows.forEach(function (x) { pgNew[x.pg || ''] = 1; oaNew[x.po] = 1; serNew[(x.pg || '') + '|' + String(x.po).slice(0, 4)] = 1; });
         var keep = prev.filter(function (x) {
+          if (pgExcluded(x.pg)) return false;
           if (/^43/.test(String(x.po))) return false; // nomor PO/Release Order (43xxxxxxxx) bukan kontrak — buang data lama yang salah format
           if (!pgNew[x.pg || '']) return true;
           if (oaNew[x.po] || (x.ve && x.ve < today)) return false;
@@ -238,7 +246,7 @@
         h.lines.push(line);
         return line;
     }
-    if (ds.oa) ds.oa.rows.forEach(addLine);
+    if (ds.oa) ds.oa.rows.forEach(function (l) { if (!pgExcluded(l.pg)) addLine(l); });
     // Monitoring Kontrak Zona 7: lengkapi masa berlaku (termasuk amandemen), nilai & sisa nilai, judul pekerjaan;
     // kontrak/item yang tidak ada di ME3M ditambahkan dari sheet per OA.
     if (ds.z7 && ds.z7.rows) {

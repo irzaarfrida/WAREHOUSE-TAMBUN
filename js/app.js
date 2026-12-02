@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261202d'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261202f'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -692,7 +692,7 @@
         '<div class="vendor">' + esc(h.vendor) + '</div>' +
         (h.title ? '<div class="small muted" style="margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="' + esc(h.title) + '">' + esc(h.title) + '</div>' : '') +
         (st.cat ? '<div class="cat">' + esc(st.cat) + '</div>' : '') +
-        '<div class="meta"><span><b>' + h.lines.length + '</b> item</span><span><b>' + st.used + '</b> pernah dipakai ' + esc(homeName()) + '</span>' + (st.zero ? '<span style="color:var(--warn)"><b>' + st.zero + '</b> stok ' + esc(homeName()) + ' habis</span>' : '') + '</div>' +
+        '<div class="meta"><span><b>' + h.lines.length + '</b> item</span><span><b>' + st.used + '</b> pernah dipakai ' + esc(homeName()) + '</span>' + '' + '</div>' +
         '<div class="meta"><span>s/d <b>' + fmtDate(h.ve) + '</b></span><span>PG <b>' + esc(h.pg) + '</b></span><span>Sisa nilai <b>' + (h.tgtHdr > 0 || h.totalOpen > 0 ? fmtBig(h.totalOpen, h.cur) : '—') + '</b></span></div>' +
         (usedPct != null ? '<div class="progress" title="Terpakai ' + nf0.format(usedPct) + '% dari nilai kontrak"><i style="width:' + usedPct.toFixed(1) + '%"></i></div>' : '') +
         '</a>';
