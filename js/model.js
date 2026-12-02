@@ -98,7 +98,7 @@
           (zero ? ' (' + zero.toLocaleString('id-ID') + ' baris stok 0 di plant selain ' + homePlants.join('/') + ' diabaikan)' : '') + ', plant ' + (replaced.join(', ') || '-') +
           (skipped.length ? '. Dilewati (data lebih baru sudah ada): ' + skipped.join(', ') : ''));
       } else if (p.type === 'me3n') {
-        // File ME3N cukup ditarik Purchasing Group 8D1 & 875. PG lain yang tidak ada di file baru
+        // File ME3M cukup ditarik Purchasing Group 8D1 & 875. PG lain yang tidak ada di file baru
         // dipertahankan dari data sebelumnya; PG yang ada di file baru diganti seluruhnya.
         // Kontrak dengan seri nomor (4 digit awal, mis. 4650/4600/4740) yang tidak ikut ditarik di file baru untuk PG tsb
         // (filter Document Type berbeda) dan masih berlaku juga dipertahankan agar tidak hilang.
@@ -119,10 +119,10 @@
         var keptPg = {};
         keep.forEach(function (x) { keptPg[x.pg || '-'] = 1; });
         ds.oa = { date: parsed.date, file: parsed.name, rows: p.rows.concat(keep), kept: keep.length ? { pg: Object.keys(keptPg).sort(), rows: keep.length, from: ds.oa.date } : null };
-        notes.push('Kontrak ME3N: ' + p.rows.length.toLocaleString('id-ID') + ' item kontrak (PG ' + Object.keys(pgNew).filter(Boolean).sort().join(', ') + ')' +
+        notes.push('Kontrak ME3M: ' + p.rows.length.toLocaleString('id-ID') + ' item kontrak (PG ' + Object.keys(pgNew).filter(Boolean).sort().join(', ') + ')' +
           (keep.length ? ' + ' + keep.length.toLocaleString('id-ID') + ' item PG ' + Object.keys(keptPg).sort().join(', ') + ' dipertahankan dari data ' + (ds.oa.kept.from || 'sebelumnya') : ''));
       } else if (p.type === 'mb51') {
-        if (/mb52|me3n/i.test(parsed.name)) notes.push('⚠ Nama file "' + parsed.name + '" tidak sesuai isinya — isi file dikenali sebagai MB51 (pemakaian) dan diproses sebagai MB51. Sebaiknya beri nama mis. ' + parsed.date.slice(5, 7) + '.' + parsed.date.slice(8, 10) + '_ZMB51.XLSX');
+        if (/mb52|me3[nm]/i.test(parsed.name)) notes.push('⚠ Nama file "' + parsed.name + '" tidak sesuai isinya — isi file dikenali sebagai MB51 (pemakaian) dan diproses sebagai MB51. Sebaiknya beri nama mis. ' + parsed.date.slice(5, 7) + '.' + parsed.date.slice(8, 10) + '_ZMB51.XLSX');
         var cur51 = ds.mb51 || { files: [], agg: {}, min: null, max: null };
         var inPlant = {};
         p.plants.forEach(function (pl) { inPlant[pl] = 1; });

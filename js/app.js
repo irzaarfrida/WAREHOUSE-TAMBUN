@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261201e'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261202a'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -300,7 +300,7 @@
   function emptyData() {
     if (!isOwner()) return '<div class="card empty"><div class="ico">' + ICON.upload + '</div><h3>Belum ada data SAP</h3><p>Owner belum meng-upload data SAP. Silakan hubungi Owner.</p></div>';
     return '<div class="card empty"><div class="ico">' + ICON.upload + '</div><h3>Belum ada data SAP</h3>' +
-      '<p>Upload file export SAP (MB52/ZMB52 untuk stok, ME3N untuk kontrak, MB51 untuk pemakaian) di halaman Data. ' +
+      '<p>Upload file export SAP (MB52/ZMB52 untuk stok, ME3M untuk kontrak, MB51 untuk pemakaian) di halaman Data. ' +
       'Data disimpan terenkripsi dan hanya bisa dibuka setelah login.</p><a class="btn primary" href="#/data">' + ICON.upload + ' Upload Data SAP</a></div>';
   }
 
@@ -312,7 +312,7 @@
   }
   var TITLES = {
     cari: ['Cari Material', 'Cari dengan KIMAP atau deskripsi, cek stok Zona 7, harga & kontrak sekaligus'],
-    kontrak: ['Kontrak (OA / RO)', 'Daftar Outline Agreement dari ME3N — klik untuk melihat semua material yang bisa ditarik'],
+    kontrak: ['Kontrak (OA / RO)', 'Daftar Outline Agreement dari ME3M — klik untuk melihat semua material yang bisa ditarik'],
     'call-order': ['Call Order ke MIM', 'Atur material RO & BAU, lalu export ke template Excel'],
     data: ['Data SAP', 'Versi data yang dipakai website · Owner dapat upload/update langsung di sini'],
     pengaturan: ['Pengaturan', 'Akun, pengguna, koneksi GitHub, Field & kode plant'],
@@ -374,7 +374,7 @@
     var nPlants = ds.stock ? Object.keys(ds.stock.plants).length : 0;
     function k(on, label, val, sub) { items.push('<div class="kpi"><div class="k"><i class="dot ' + (on ? 'on' : '') + '"></i> ' + esc(label) + '</div><div class="v" style="font-size:18px">' + esc(val) + '</div><div class="s">' + esc(sub || '') + '</div></div>'); }
     k(nPlants, 'Stok MB52', nPlants ? (homeDate ? fmtDate(homeDate) : '—') : '—', nPlants ? nPlants + ' plant' : 'belum ada data');
-    k(ds.oa, 'Kontrak ME3N', ds.oa ? fmtDate(ds.oa.date) : '—', ds.oa ? 'tanggal data' : 'belum ada data');
+    k(ds.oa, 'Kontrak ME3M', ds.oa ? fmtDate(ds.oa.date) : '—', ds.oa ? 'tanggal data' : 'belum ada data');
     k(ds.mb51, 'Pemakaian MB51', ds.mb51 ? 's/d ' + fmtDate(ds.mb51.max) : '—', hp.length ? 'Home: Field ' + homeName() + ' (' + hp.join('/') + ')' : '');
     var fs = canFleet() || isLihat() ? fleet().stats() : null;
     if (fs) k(true, 'Angkutan Berat', fs.total + ' reservasi', fs.month + ' · ' + fs.today + ' terjadwal hari ini');
@@ -565,7 +565,7 @@
       '<div><h4 class="section-title">Pemakaian ' + esc(homeName()) + ' (24 bulan, MB51)</h4>' +
       (idx.mb51Max ? '<div class="bars">' + bars + '</div><div class="bar-labels">' + labels + '</div>' : '<p class="muted">Data MB51 belum diupload.</p>') + '</div>' +
       orderHistHtml(o) +
-      '<div><h4 class="section-title">Kontrak tersedia (ME3N)</h4>' +
+      '<div><h4 class="section-title">Kontrak tersedia (ME3M)</h4>' +
       (o.oa.length ? '<div class="table-wrap"><table class="grid"><thead><tr><th>OA</th><th>Vendor</th><th class="num">Harga</th><th class="num">Sisa Qty</th><th>Berlaku s/d</th><th></th></tr></thead><tbody>' + oaRows + '</tbody></table></div>'
         : '<p class="muted">Tidak ada kontrak untuk material ini — pertimbangkan BAU dari Field lain.</p>') +
       '</div></div>';
@@ -642,7 +642,7 @@
   }
 
   function renderOAList() {
-    if (!S.idx || !S.idx.oaMap.size) { view.innerHTML = S.idx && hasData() ? '<div class="card empty"><div class="ico">' + ICON.doc + '</div><h3>Data ME3N belum ada</h3><p>Upload export ME3N untuk melihat kontrak.</p><a class="btn primary" href="#/data">Upload</a></div>' : emptyData(); return; }
+    if (!S.idx || !S.idx.oaMap.size) { view.innerHTML = S.idx && hasData() ? '<div class="card empty"><div class="ico">' + ICON.doc + '</div><h3>Data ME3M belum ada</h3><p>Upload export ME3M untuk melihat kontrak.</p><a class="btn primary" href="#/data">Upload</a></div>' : emptyData(); return; }
     var cnt = {};
     S.idx.oaMap.forEach(function (h) { cnt[h.pg] = (cnt[h.pg] || 0) + 1; });
     var F = S.oaF, oth = otherPGs();
@@ -714,7 +714,7 @@
   function renderOADetail(po) {
     if (!S.idx) { view.innerHTML = emptyData(); return; }
     var h = S.idx.oaMap.get(po);
-    if (!h) { view.innerHTML = '<div class="card empty"><h3>Kontrak ' + esc(po) + ' tidak ditemukan</h3><p>Pastikan data ME3N terbaru sudah diupload.</p><a class="btn" href="#/kontrak">' + ICON.back + ' Kembali</a></div>'; return; }
+    if (!h) { view.innerHTML = '<div class="card empty"><h3>Kontrak ' + esc(po) + ' tidak ditemukan</h3><p>Pastikan data ME3M terbaru sudah diupload.</p><a class="btn" href="#/kontrak">' + ICON.back + ' Kembali</a></div>'; return; }
     $('#pageTitle').textContent = 'Kontrak ' + po;
     $('#pageSub').textContent = h.vendor;
     var st = oaStats(h), dl = daysLeft(h.ve);
@@ -1337,8 +1337,8 @@
   }
 
   // ================= Halaman: Data =================
-  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME3N', mb51: 'Pemakaian — MB51' };
-  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME3N', mb51: 'pemakaian MB51' };
+  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME3M', mb51: 'Pemakaian — MB51' };
+  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME3M', mb51: 'pemakaian MB51' };
   // Owner Utama & Co-Owner boleh mengubah data; hanya Owner Utama yang mengatur token & pengguna
   function isOwner() { return !!(S.user && Vault.isEditor(S.user.role)); }
   function isMainOwner() { return !!(S.user && S.user.role === 'owner'); }
@@ -1567,7 +1567,7 @@
     var owner = isOwner();
     view.innerHTML = pendingBanner() + statusCard() + (owner ? remindersCard() : '') +
       (owner
-        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update data SAP</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3N, MB51). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
+        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update data SAP</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
         : '<div class="card card-pad muted">Hanya <b>Owner</b> yang dapat meng-upload data SAP. Di bawah ini versi data yang sedang dipakai website.</div>') +
       (S.lastLog ? '<div class="log" style="margin-top:14px">' + esc(S.lastLog) + '</div>' : '') +
       '<div class="ds-grid" style="margin-top:18px">' + Vault.TYPES.map(versionsCard).join('') + '</div>' +
@@ -1638,7 +1638,7 @@
     }
   }
 
-  // Pengingat tarik data: ZMB52 tiap hari; ZMB51 & ME3N tiap ganti bulan (mulai tanggal 1)
+  // Pengingat tarik data: ZMB52 tiap hari; ZMB51 & ME3M tiap ganti bulan (mulai tanggal 1)
   var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   function isoLocal(dt) { return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2); }
   function dataReminders() {
@@ -1655,7 +1655,7 @@
         msg: st && st.date >= today ? 'Stok hari ini sudah ditarik' : 'Stok hari ini belum ditarik' + (st ? ' (terakhir ' + fmtDate(st.date) + ')' : '') },
       { type: 'mb51', tc: 'ZMB51', ok: !!(mbMax && mbMax >= prevEnd),
         msg: mbMax && mbMax >= prevEnd ? 'Pemakaian s/d ' + fmtDate(mbMax) + ' sudah lengkap' : 'Pemakaian bulan ' + prevName + ' belum ditarik' + (mbMax ? ' (data s/d ' + fmtDate(mbMax) + ')' : '') },
-      { type: 'oa', tc: 'ME3N', ok: !!(oa && oa.date >= monthStart),
+      { type: 'oa', tc: 'ME3M', ok: !!(oa && oa.date >= monthStart),
         msg: oa && oa.date >= monthStart ? 'Kontrak bulan ' + BULAN[now.getMonth()] + ' sudah ditarik' : 'Kontrak bulan ' + BULAN[now.getMonth()] + ' belum ditarik' + (oa ? ' (terakhir ' + fmtDate(oa.date) + ')' : '') }
     ];
   }
@@ -1700,9 +1700,9 @@
           'Storage Location (Multiple Selection): <b class="mono">ST01</b> dan <b class="mono">SC01</b>.',
           'Posting Date: bulan lalu penuh — contoh <b class="mono">' + lastStart + '</b> s/d <b class="mono">' + lastEnd + '</b>.',
           'Display Options: pilih <b>Detail list</b>, Layout <b>dikosongkan</b>.', 'Data Source: <b>Database</b>.', 'Execute → export ke Excel.'] }) +
-      card({ rem: R.oa, tc: 'ME3N', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3N',
-        img: 'assets/tutorial/sap-me3n.png',
-        steps: ['Masukkan T-Code <b class="mono">ME3N</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Document Type (Multiple Selection): <b class="mono">ZFU</b>, <b class="mono">ZKC2</b>, <b class="mono">ZKC3</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Purchasing Group (Multiple Selection): <b class="mono">8D1</b>, <b class="mono">875</b>. Kontrak PG lain tidak perlu ditarik — data yang sudah ada di website dipertahankan otomatis.', 'Validity Key Date: akhir bulan berjalan — contoh <b class="mono">' + monthEnd + '</b>.', 'Execute → export ke Excel.'] }) +
+      card({ rem: R.oa, tc: 'ME3M', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3M',
+        img: 'assets/tutorial/sap-me3m.jpg',
+        steps: ['Masukkan T-Code <b class="mono">ME3M</b>.', 'Plant: klik tanda panah (Multiple Selection) lalu pilih <b class="mono">W201</b>, <b class="mono">W202</b>, <b class="mono">W204</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Delivery Date: mulai <b class="mono">01.01.2021</b> hingga akhir tahun berjalan — contoh <b class="mono">01.01.2021</b> s/d <b class="mono">31.12.' + (new Date().getFullYear() + 1) + '</b>.', 'Execute → export ke Excel.'] }) +
       '</div></div>';
     return guide +
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Aturan versi data</h4><ol class="steps">' +
