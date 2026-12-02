@@ -125,6 +125,10 @@
         ds.z7 = { date: parsed.date, file: parsed.name, rows: p.rows, items: p.items || [], sheets: p.sheets || [] };
         var nAkt = p.rows.filter(function (x) { return x.ve && x.ve >= todayStr(); }).length;
         notes.push('Monitoring Kontrak Zona 7: ' + p.rows.length + ' kontrak (' + nAkt + ' masih berlaku), ' + (p.items || []).length + ' item material dari sheet per OA. Sheet rekap: ' + (p.sheets || []).join(', '));
+      } else if (p.type === 'zen') {
+        ds.zen = { date: parsed.date, file: parsed.name, rows: p.rows };
+        var nAktif = p.rows.filter(function (x) { return /^aktif$/i.test(x.status || ''); }).length;
+        notes.push('ZEN Tools: ' + p.rows.length + ' kontrak (' + nAktif + ' berstatus Aktif). Melengkapi judul, nilai setelah amandemen, sisa nilai & masa berlaku kontrak ME3M.');
       } else if (p.type === 'mb51') {
         if (/mb52|me3[nm]/i.test(parsed.name)) notes.push('⚠ Nama file "' + parsed.name + '" tidak sesuai isinya — isi file dikenali sebagai MB51 (pemakaian) dan diproses sebagai MB51. Sebaiknya beri nama mis. ' + parsed.date.slice(5, 7) + '.' + parsed.date.slice(8, 10) + '_ZMB51.XLSX');
         var cur51 = ds.mb51 || { files: [], agg: {}, min: null, max: null };
@@ -261,8 +265,28 @@
         if (z.nilai) h.tgtHdr = z.nilai;
         if (z.sisa != null) h.totalOpen = z.sisa;
         else if (z.nilai && z.real != null) h.totalOpen = z.nilai - z.real;
-        h.lines.forEach(function (ln) { if (!ln.ve && z.ve) { ln.ve = z.ve; ln.active = z.ve >= today; } if (!ln.vs && z.vs) ln.vs = z.vs; });
+        h.lines.forEach(function (ln) { if (h.ve && (!ln.ve || ln.ve < h.ve)) { ln.ve = h.ve; ln.active = h.ve >= today; } if (!ln.vs && z.vs) ln.vs = z.vs; });
         if (!h.main && h.lines.some(function (ln) { return ln.main; })) h.main = true;
+      });
+    }
+    // ZEN Tools: masa berlaku diambil yang paling akhir (amandemen hanya memperpanjang);
+    // nilai & sisa nilai mengikuti sumber yang tanggal datanya paling baru (ZEN Tools vs List Kontrak Zona 7).
+    if (ds.zen && ds.zen.rows) {
+      var zenNewer = !ds.z7 || (ds.zen.date || '') >= (ds.z7.date || '');
+      ds.zen.rows.forEach(function (z) {
+        var h = oaMap.get(z.po);
+        if (!h) return;
+        h.zen = z;
+        if (z.title && (!h.title || zenNewer)) h.title = z.title;
+        if ((!h.vendor || /^n\/a$/i.test(h.vendor)) && z.vendor) h.vendor = z.vendor;
+        if (z.vs && !h.vs) h.vs = z.vs;
+        if (z.ve && (!h.ve || z.ve > h.ve)) { h.ve = z.ve; h.active = z.ve >= today; }
+        if (zenNewer || !(h.tgtHdr > 0)) {
+          if (z.nilai) h.tgtHdr = z.nilai;
+          if (z.sisa != null) h.totalOpen = z.sisa;
+          if (z.cur && !h.cur) h.cur = z.cur;
+        }
+        h.lines.forEach(function (ln) { if (h.ve && (!ln.ve || ln.ve < h.ve)) { ln.ve = h.ve; ln.active = h.ve >= today; } });
       });
     }
 

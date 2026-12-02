@@ -350,10 +350,71 @@
     return { type: 'z7', rows: rowsOut, items: items, date: upd, sheets: sheets };
   }
 
+
+  // ---------- Data Monitoring Contract — ZEN Tools (export Excel) ----------
+  function isZenRow(row) {
+    var h = (row || []).map(normHead);
+    return h.some(function (x) { return /^nomor kontra[ck]t? \(oa\/po\)$/.test(x) || /^nomor kontra[ck]t?$/.test(x); }) && h.indexOf('sisa nilai kontrak') >= 0;
+  }
+  function money(v) {
+    if (v == null || v === '') return { v: null, cur: null };
+    if (typeof v === 'number') return { v: v, cur: null };
+    var s = String(v), cur = /usd|\$/i.test(s) ? 'USD' : /rp|idr/i.test(s) ? 'IDR' : null;
+    var n = s.replace(/[^\d.,\-]/g, '');
+    if (/,\d{3}/.test(n) && /\.\d{1,2}$/.test(n)) n = n.replace(/,/g, '');      // 1,234,567.00
+    else if (/\.\d{3}/.test(n) && /,\d{1,2}$/.test(n)) n = n.replace(/\./g, '').replace(',', '.'); // 1.234.567,00
+    else n = n.replace(/,/g, '');
+    var x = parseFloat(n);
+    return { v: isNaN(x) ? null : x, cur: cur };
+  }
+  function zDate(v) {
+    var d = anyDate(v);
+    return d && d >= '2000' ? d : null; // "N/A", "Invalid Date", 01/01/1970 => kosong
+  }
+  function extractZen(rows, hr) {
+    var h = rows[hr].map(normHead);
+    function col(re) { for (var j = 0; j < h.length; j++) if (re.test(h[j])) return j; return -1; }
+    var c = {
+      po: col(/^nomor kontra/), title: col(/^judul/), vendor: col(/^pelaksana/), wil: col(/^wilayah/), field: col(/^field$/),
+      jenis: col(/^jenis kontrak/), risk: col(/^tingkat risiko/), nilai: col(/^nilai kontrak$/), tkdn: col(/tkdn/),
+      nilaiAm: col(/^nilai kontrak setelah amandemen/), real: col(/^realisasi/), sisa: col(/^sisa nilai kontrak$/),
+      dt: col(/^delivery time/), vs: col(/^tanggal mulai/), ve: col(/^tanggal selesai pelaksanaan$/),
+      veAm: col(/^tanggal selesai pelaksanaan setelah amandemen/), status: col(/^status/), by: col(/^dibuat oleh/)
+    };
+    var out = [];
+    for (var i = hr + 1; i < rows.length; i++) {
+      var r = rows[i] || [], po = str(r[c.po]);
+      if (!/^\d{10}$/.test(po)) continue;
+      var g = function (k) { return c[k] >= 0 ? r[c[k]] : null; };
+      var t = function (k) { var x = str(g(k)); return x === '-' || /^n\/a$/i.test(x) ? '' : x; };
+      var nl = money(g('nilai')), na = money(g('nilaiAm')), rl = money(g('real')), ss = money(g('sisa'));
+      var tk = g('tkdn'); tk = typeof tk === 'number' ? (tk > 1 ? tk / 100 : tk) : null;
+      var rec = {
+        po: po, title: t('title').replace(/\s+/g, ' '), vendor: t('vendor'), wil: t('wil'), field: t('field'), jenis: t('jenis'), risk: t('risk'),
+        nilai: na.v != null ? na.v : nl.v, nilaiAwal: nl.v, real: rl.v, sisa: ss.v, cur: nl.cur || na.cur || 'IDR', tkdn: tk,
+        dt: num(g('dt')) || null, vs: zDate(g('vs')), veAwal: zDate(g('ve')), ve: zDate(g('veAm')) || zDate(g('ve')),
+        status: t('status'), by: t('by')
+      };
+      Object.keys(rec).forEach(function (k) { if (rec[k] === '' || rec[k] == null) delete rec[k]; });
+      out.push(rec);
+    }
+    if (!out.length) throw new Error('File ZEN Tools tidak berisi nomor kontrak.');
+    return { type: 'zen', rows: out };
+  }
+
   function parseFile(XLSX, buf, name, lastModified) {
     var data = new Uint8Array(buf);
     var wb0 = XLSX.read(data, { type: 'array', sheetRows: 12 });
     var fb = lastModified ? new Date(lastModified).toISOString().slice(0, 10) : null;
+    for (var zi = 0; zi < wb0.SheetNames.length; zi++) {
+      var zr0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[zi]]);
+      for (var zh = 0; zh < zr0.length; zh++) if (isZenRow(zr0[zh])) {
+        var wbz = XLSX.read(data, { type: 'array', sheets: [wb0.SheetNames[zi]], dense: true });
+        var zp = extractZen(sheetRows(XLSX, wbz.Sheets[wb0.SheetNames[zi]]), zh);
+        zp.sheet = wb0.SheetNames[zi];
+        return { name: name, date: guessDate(name, fb), parts: [zp] };
+      }
+    }
     var isZ7 = wb0.SheetNames.some(function (sn) { return sheetRows(XLSX, wb0.Sheets[sn]).some(isZ7Row); });
     if (isZ7) {
       var z = extractZ7(XLSX, XLSX.read(data, { type: 'array', dense: true, cellDates: false }));

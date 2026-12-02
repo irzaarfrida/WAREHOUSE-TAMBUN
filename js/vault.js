@@ -20,7 +20,7 @@
   var ITER = 250000;
   var KEEP_VERSIONS = 3;
   var C = root.crypto || globalThis.crypto;
-  var TYPES = ['stock', 'oa', 'mb51', 'z7'];
+  var TYPES = ['stock', 'oa', 'mb51', 'z7', 'zen'];
 
   function toB64(u8) {
     var s = '', CH = 0x8000;
@@ -165,6 +165,7 @@
     }
     if (type === 'oa') return { rows: d.rows.length };
     if (type === 'z7') return { rows: d.rows.length, items: (d.items || []).length };
+    if (type === 'zen') return { rows: d.rows.length, active: d.rows.filter(function (x) { return /^aktif$/i.test(x.status || ''); }).length };
     return { materials: Object.keys(d.agg).length, min: d.min, max: d.max };
   }
 
@@ -194,7 +195,7 @@
     return list[0] || null;
   }
 
-  function emptyManifest() { return { v: 2, updatedAt: new Date().toISOString(), versions: { stock: [], oa: [], mb51: [], z7: [] } }; }
+  function emptyManifest() { return { v: 2, updatedAt: new Date().toISOString(), versions: { stock: [], oa: [], mb51: [], z7: [], zen: [] } }; }
 
   root.Vault = {
     TYPES: TYPES, KEEP_VERSIONS: KEEP_VERSIONS,
