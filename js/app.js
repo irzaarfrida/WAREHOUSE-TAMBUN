@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261202b'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261202c'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1709,7 +1709,7 @@
       card({ rem: R.oa, tc: 'ME3M', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3M',
         img: 'assets/tutorial/sap-me3m.jpg',
         steps: ['Masukkan T-Code <b class="mono">ME3M</b>.', 'Plant: klik tanda panah (Multiple Selection) lalu pilih <b class="mono">W201</b>, <b class="mono">W202</b>, <b class="mono">W204</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Delivery Date: mulai <b class="mono">01.01.2021</b> hingga akhir tahun berjalan — contoh <b class="mono">01.01.2021</b> s/d <b class="mono">31.12.' + (new Date().getFullYear() + 1) + '</b>.', 'Execute → export ke Excel.'] }) +
-      card({ rem: R.z7, tc: 'KONTRAK Z7', title: 'Monitoring Kontrak Zona 7', freq: 'Setiap bulan', freqCls: 'ro', file: tag + '_KONTRAK_Z7',
+      card({ rem: R.z7, tc: 'KONTRAK Z7', title: 'Monitoring Kontrak Zona 7', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_KONTRAK_Z7',
         steps: ['Minta file <b>List Kontrak Zona 7</b> terbaru ke PIC Zona 7: <b>Mba Elmi</b> — WhatsApp <a href="https://wa.me/6289525089846" target="_blank" rel="noopener">+62 895-2508-9846</a>.',
           'Pastikan file berisi sheet rekap kontrak (kolom <b>NO OA</b>, <b>NILAI KONTRAK</b>, <b>REALISASI</b>, <b>SISA NILAI KONTRAK</b>, <b>JANGKA WAKTU</b>, <b>AMANDEMEN</b>) dan sheet per nomor OA (Kimap, Short Text, UOM, Nett Price).',
           'Jangan ubah susunan kolom; file dikenali otomatis dari judul kolomnya.',
