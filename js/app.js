@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261203j'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261203k'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -317,7 +317,7 @@
     data: ['Data SAP', 'Versi data yang dipakai website · Owner dapat upload/update langsung di sini'],
     pengaturan: ['Pengaturan', 'Akun, pengguna, koneksi GitHub, Field & kode plant'],
     riwayat: ['Riwayat Order ke MIM', 'Semua Call Order yang sudah di-export, lengkap dengan tanggal & status'],
-    rop: ['Notifikasi Re-Order Point W204', 'Material rutin & stok bersama Zona 7 — Kritis, Re-order, Menunggu PO, opsi STO'],
+    rop: ['Notifikasi Re-Order Point W204', 'General Material & stok bersama Zona 7 (Drilling & Production, Chemical, OCTG) — Kritis, Re-order, Menunggu PO'],
     'rop-cek': ['Analisis Pergerakan Material', 'Pilih material → safety stock, ROP/Min, Max, RKM, kontrak, PO, pergerakan & aging'],
     tko: ['TKO & Referensi Warehouse', 'Tata Kerja, Pedoman & SOP — preview langsung atau download PDF'],
     pass: ['Pass Keluar Barang', 'Material keluar dari gudang — approval Owner / Co-Owner, lalu PDF Pass Keluar'],

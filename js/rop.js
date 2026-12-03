@@ -38,6 +38,20 @@
     var m = a.reduce(function (s, x) { return s + x; }, 0) / n;
     return Math.sqrt(a.reduce(function (s, x) { return s + (x - m) * (x - m); }, 0) / (n - 1));
   }
+  // Klasifikasi material stok bersama Zona 7 (selain master Excel): Drilling & Production, OCTG, Chemical.
+  // Selain itu = General Material (gen mat).
+  var RX_DP = /^(REDRESS|PCKR|PACKER|RUBBER,PACKER|ELEMENT,PACKER|PLUG\b|PLUG,|NIPPLE,(LANDING|SEAT|NO-GO|NOGO)|DOOR,SLDNG|SLEEVE,(SLDNG|SLIDING)|SLIDING|ROD,(SUCKER|POLISH|PONY)|PONY ROD|POLISHED ROD|COUPLING,SUCKER|PUMP,(SUCKER|ROD|SUB|ESP|INSERT|TUBING|PCP|SRP)|ESP\b|ANCHOR,(TBG|TUBING)|TBG ANCHOR|TUBING ANCHOR|SEAL ASSY|SEAL,BORE|ON-OFF|ON OFF|BLAST JOINT|MANDREL|VALVE,(GAS LIFT|STANDING|TRAVELING|SSSV|SAFETY,SUBSURFACE)|GLV\b|SSSV|PERFORAT|GUN,PERF|BIT,|BIT\b|SCRAPER|LINER HANGER|HANGER,(LINER|TBG|TUBING|CSG|CASING)|RETAINER|BRIDGE PLUG|FLOAT,|COLLAR,FLOAT|SHOE,(FLOAT|GUIDE|CSG|CASING)|CENTRALIZER|STABILIZER|WIPER PLUG|JAR,|SUB,(XOVER|CROSSOVER|BIT|LIFT|SAVER|PUMP)|XOVER|X-OVER|CROSSOVER|WIRELINE|BARREL,PUMP|PLUNGER|SEATING|CAGE,(BALL|VALVE)|BALL AND SEAT|ROD GUIDE|ROD,GUIDE|TUBING HEAD|TBG HEAD|CASING HEAD|CSG HEAD|WELLHEAD|WH,|CHRISTMAS TREE|X-MAS|XMAS|STUFFING BOX|BOP|ROTATING HEAD|DRILL|SPEAR|OVERSHOT|FISHING|MILL,|JUNK|PCKR,|BHA)/;
+  var RX_OCTG = /(^|[^A-Z])(PIPE|TUBING|TBG|PUP JOINT|PUP JNT|PJOINT|P\.JOINT|CSG|CASING|OCTG)([^A-Z]|$)/;
+  var RX_CHEM = /^(CHEM|CHEMICAL)|(^|[^A-Z])(INHIBITOR|DEMULSIFIER|BIOCIDE|SURFACTANT|SCALE INHIB|PARAFFIN|CORR INHIB|DEFOAMER|FLOCCULANT|COAGULANT|H2S SCAVENGER|SCAVENGER|POUR POINT|SOLVENT|ACID|KCL|POTASSIUM CHLORIDE|CALCIUM CHLORIDE|SODIUM CHLORIDE|BENTONITE|BARITE|POLYMER|ALUMINIUM SULFATE|ALUMINUM SULFATE|CAUSTIC|SODA ASH|LIME|METHANOL|GLYCOL|CEMENT)([^A-Z]|$)/;
+  function classify(desc) {
+    var d = String(desc || '').toUpperCase().trim();
+    if (!d) return null;
+    if (RX_CHEM.test(d)) return 'CHEMICAL';
+    if (RX_DP.test(d) || /^(SEAL,(WH|TBG|TUBING|CSG|CASING)|CUP,(TBG )?SWAB|SWAB)/.test(d)) return 'D&P';
+    var noun = d.split(',')[0].trim();
+    if (/(^|[^A-Z])OCTG([^A-Z]|$)/.test(d) || (/^(PIPE|TUBING|TBG|CSG|CASING|PUP JOINT|PUP JNT|PJOINT|P\.JOINT)\b/.test(noun) && !/SS ?316|SS ?304|INSTR|STAINLESS/.test(d))) return 'OCTG';
+    return null;
+  }
   function roundup(x) { return x > 0 ? Math.ceil(x - 1e-9) : Math.floor(x + 1e-9); }
 
   /*
@@ -99,6 +113,14 @@
     Object.keys(poList).forEach(function (m) { if (poList[m].some(function (x) { return (x.date || '') >= P.histStart + '-01-01'; })) addM(m); });
     Object.keys(sb).forEach(addM);
     Object.keys(rkm).forEach(addM);
+    var sbAll = {};
+    Object.keys(sb).forEach(function (m) { sbAll[m] = sb[m]; });
+    Object.keys(mats).forEach(function (m) {
+      if (sbAll[m]) return;
+      var dsc = (info[m] && info[m].d) || ((poList[m] || [])[0] || {}).d || '';
+      var g = input.classify === false ? null : classify(dsc);
+      if (g) sbAll[m] = [g, '', null, null, true];
+    });
 
     var rutin = [], sbl = [], byM = {};
     Object.keys(mats).forEach(function (m) {
@@ -133,12 +155,12 @@
       r.rkm = rk ? rk.total : 0; r.rkmQ = rk ? rk.q : [0, 0, 0, 0]; r.rkmUk = rk ? rk.uk : [];
       r.rkmToQ = r.rkmQ.slice(0, qNow).reduce(function (a, b) { return a + b; }, 0);
       r.ytd = ytd; r.qReal = qReal; r.rkmSisa = r.rkm - ytd; r.rkmPct = r.rkm > 0 ? ytd / r.rkm : null;
-      var isSB = !!sb[m];
+      var isSB = !!sbAll[m];
       if (isSB) {
-        var ms = sb[m];
+        var ms = sbAll[m];
         r.group = ms[0]; r.plantK = ms[1];
         var U2 = Math.max(avgS, avgR), V2 = r.basis === 'BERJALAN' ? sdR : sdS;
-        var dt = ms[2] > 0 ? ms[2] : P.dtSB;
+        var dt = ms[2] > 0 ? ms[2] : (ms[4] && ct && ct.dt > 0 ? ct.dt : P.dtSB);
         var Wlt = dt + P.op, X = U2 / P.hk * Wlt, Yss = P.sf * V2 * Math.sqrt(Wlt / P.hk);
         var Z = roundup(Yss + X), AA = roundup(Z + U2 * P.maxM);
         if (!(r.price > 0) && ms[3] > 0) r.price = ms[3];
@@ -225,7 +247,7 @@
     return out;
   }
 
-  root.ROP = { compute: compute, aging: aging, DEFAULT_P: DEFAULT_P, edate: edate };
+  root.ROP = { compute: compute, aging: aging, classify: classify, DEFAULT_P: DEFAULT_P, edate: edate };
 
   // ======================= UI =======================
   root.RopModule = function (ctx) {
@@ -314,12 +336,12 @@
       var html = '<div class="card card-pad rop-head"><div class="small muted">' + dateLine(R) + '</div>' +
         (S.ds.oa && !(S.ds.oa.pos && S.ds.oa.pos.length) ? '<div class="small" style="color:var(--warn);margin-top:6px">⚠ Data PO outstanding belum ada — upload ulang file ME3M (kolom <i>Still to be delivered (qty)</i>) agar status MENUNGGU PO terhitung.</div>' : '') +
         '<div class="rop-tiles">' +
-        tile('bad', 'Rutin – Kritis', s.kritis, 'rutin', 'KRITIS') + tile('warn', 'Rutin – Re-order', s.reorder, 'rutin', 'RE-ORDER') +
-        tile('info', 'Rutin – Menunggu PO', s.menunggu, 'rutin', 'MENUNGGU PO') + tile('ok', 'Rutin – Aman', s.aman, 'rutin', 'AMAN') +
-        tile('bad', 'Stok bersama – Perlu pengadaan', s.sbPerlu, 'sb', 'PERLU PENGADAAN') + tile('warn', 'Bisa STO (rutin + SB)', s.sto, 'sto', 'STO') +
-        '</div><div class="small muted">Estimasi nilai order rutin (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan stok bersama: <b>' + rp(s.valSB) + '</b></div></div>';
+        tile('bad', 'General – Kritis', s.kritis, 'rutin', 'KRITIS') + tile('warn', 'General – Re-order', s.reorder, 'rutin', 'RE-ORDER') +
+        tile('info', 'General – Menunggu PO', s.menunggu, 'rutin', 'MENUNGGU PO') + tile('ok', 'General – Aman', s.aman, 'rutin', 'AMAN') +
+        tile('bad', 'Stok bersama – Perlu pengadaan', s.sbPerlu, 'sb', 'PERLU PENGADAAN') + tile('warn', 'Stok bersama – Bisa STO', s.sbSto, 'sb', 'BISA STO') +
+        '</div><div class="small muted">Estimasi nilai order General Material (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan stok bersama: <b>' + rp(s.valSB) + '</b></div></div>';
       html += '<div class="card card-pad"><div class="toolbar rop-tools">' +
-        '<div class="rop-seg"><button class="' + (ui.tab === 'rutin' ? 'on' : '') + '" data-rop-tab="rutin" data-rop-st="aktif">Material rutin W204</button><button class="' + (ui.tab === 'sb' ? 'on' : '') + '" data-rop-tab="sb" data-rop-st="aktif">Stok bersama Zona 7</button><button class="' + (ui.tab === 'sto' ? 'on' : '') + '" data-rop-tab="sto" data-rop-st="STO">Bisa STO</button></div>' +
+        '<div class="rop-seg"><button class="' + (ui.tab === 'rutin' ? 'on' : '') + '" data-rop-tab="rutin" data-rop-st="aktif">General Material</button><button class="' + (ui.tab === 'sb' ? 'on' : '') + '" data-rop-tab="sb" data-rop-st="aktif" title="Drilling &amp; Production, Chemical, OCTG">Stok bersama Zona 7 (D&amp;P · Chemical · OCTG)</button></div>' +
         '<input class="input sm" id="ropQ" placeholder="Cari kode / deskripsi…" value="' + esc(ui.q) + '" style="flex:1;min-width:180px">' +
         (ui.tab === 'rutin' ? '<select class="input sm" id="ropSt"><option value="aktif"' + (ui.st === 'aktif' ? ' selected' : '') + '>Kritis + Re-order + Menunggu PO</option>' +
           ['KRITIS', 'RE-ORDER', 'MENUNGGU PO', 'AMAN', 'semua'].map(function (v) { return '<option value="' + v + '"' + (ui.st === v ? ' selected' : '') + '>' + (v === 'semua' ? 'Semua material' : v) + '</option>'; }).join('') + '</select>' +
@@ -338,8 +360,7 @@
             return '<tr data-rop-m="' + esc(r.m) + '" class="click"><td>' + badge(r.status) + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.group || '') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.w201) + '</td><td class="num">' + q0(r.w202) + '</td><td class="num">' + q1(r.ss) + '</td><td class="num">' + q0(r.rop) + '</td><td class="num">' + q0(r.max) + '</td><td class="num">' + (r.stoQty ? q0(r.stoQty) : '—') + '</td><td>' + esc(r.stoFrom || '') + '</td><td class="num">' + (r.procQty ? q0(r.procQty) : '—') + '</td><td class="num">' + (r.procVal ? nf0.format(Math.round(r.procVal)) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td>' + esc(r.vendor || '—') + '</td><td class="small">' + esc((r.notes || []).join('; ')) + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       } else {
-        rows = ui.tab === 'sto' ? R.rutin.filter(function (r) { return r.sto && match(r); }).concat(R.sb.filter(function (r) { return r.status === 'BISA STO' && match(r); }))
-          : R.rutin.filter(function (r) {
+        rows = R.rutin.filter(function (r) {
             if (!match(r)) return false;
             if (ui.tier && r.tier !== ui.tier) return false;
             if (ui.st === 'semua') return true;
@@ -551,7 +572,7 @@
     }
     // ---- pencarian material (gaya Cari Material) ----
     var SEARCH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
-    var PF = [['KRITIS', 'Kritis'], ['RE-ORDER', 'Re-order'], ['MENUNGGU PO', 'Menunggu PO'], ['AMAN', 'Aman'], ['SB', 'Stok bersama Zona 7'], ['STO', 'Bisa STO']];
+    var PF = [['KRITIS', 'Kritis'], ['RE-ORDER', 'Re-order'], ['MENUNGGU PO', 'Menunggu PO'], ['AMAN', 'Aman'], ['SB', 'Stok bersama Zona 7 (D&P · Chemical · OCTG)']];
     function pickerHtml(R) {
       return '<div class="search-hero">' +
         '<div class="searchbox">' + SEARCH_SVG + '<input id="ropPick" autocomplete="off" spellcheck="false" placeholder="Cari KIMAP atau deskripsi — contoh: gauge 4-1/2" value="' + esc(ui.pq || '') + '"><span class="kbd">/</span></div>' +
