@@ -92,7 +92,7 @@
       head.innerHTML = '<div style="min-width:0"><div class="mat-code">' + esc(A.m) + (u ? ' · ' + esc(u) : '') + '</div><h2>Analisa Material — ' + esc(o.d || '') + '</h2>' +
         '<div class="small muted">Detail transaksi MB51 ' + (A.det && A.det.min ? dmy(A.det.min) + ' s/d ' + dmy(A.det.max) : '') + (A.alias && A.alias.length ? ' · termasuk transaksi KIMAP lama/padanan <b class="mono">' + A.alias.map(esc).join(', ') + '</b>' : '') + '</div></div><button class="icon-btn" data-ana="close">✕</button>';
       if (!A.det) {
-        body.innerHTML = '<div class="card card-pad remind-card"><b>Detail transaksi MB51 belum tersedia.</b><div class="small">Upload file ZMB51 (Detail list) di halaman <b>Data SAP</b> — mulai versi ini website menyimpan detail semua movement type untuk Analisa Material.</div></div>';
+        body.innerHTML = '<div class="card card-pad remind-card"><b>Detail transaksi MB51 belum tersedia.</b><div class="small">Upload file ZMB51 (Detail list) di halaman <b>Upload Database</b> — mulai versi ini website menyimpan detail semua movement type untuk Analisa Material.</div></div>';
         return;
       }
       if (!A.rows.length) { body.innerHTML = '<div class="card card-pad muted">Tidak ada transaksi MB51 untuk material ini pada periode data.</div>'; return; }

@@ -328,7 +328,7 @@
       return 'Cut-off transaksi (MB51 terakhir): <b>' + fd(R.cut) + '</b> · Stok W204 per: <b>' + fd(sd) + '</b> · PO/ME3M per: <b>' + fd(od) + '</b> · Reservasi MB25 per: <b>' + (rd ? fd(rd) : 'belum ada (dianggap 0)') + '</b> · Tahun dashboard <b>' + R.year + '</b>';
     }
     function emptyMsg() {
-      return '<div class="card empty"><h3>Data belum lengkap</h3><p>Re-Order Point membutuhkan data <b>ZMB52</b> (stok) dan <b>ZMB51 W204</b> (pemakaian). Upload di menu <a href="#/data">Data SAP</a>.</p></div>';
+      return '<div class="card empty"><h3>Data belum lengkap</h3><p>Re-Order Point membutuhkan data <b>ZMB52</b> (stok) dan <b>ZMB51 W204</b> (pemakaian). Upload di menu <a href="#/data">Upload Database</a>.</p></div>';
     }
 
     // ---------------- Notifikasi ----------------
@@ -511,7 +511,7 @@
     function rkmCard(r, R) {
       var Y = R.year, u = esc(r.u || '');
       var head = '<div class="card card-pad rop-rkm"><h4 class="section-title">Kebutuhan RKM ' + Y + ' vs realisasi</h4>';
-      if (!R.hasRkm) return head + '<div class="muted small">Data RKM belum diupload — upload file RKM ' + Y + ' di menu <a href="#/data">Data SAP</a> (1x setahun).</div></div>';
+      if (!R.hasRkm) return head + '<div class="muted small">Data RKM belum diupload — upload file RKM ' + Y + ' di menu <a href="#/data">Upload Database</a> (1x setahun).</div></div>';
       if (!(r.rkm > 0)) return head + '<div class="muted small">Material ini tidak ada di RKM ' + Y + '.' + (r.ytd > 0 ? ' Sudah keluar ' + q0(r.ytd) + ' ' + u + ' di ' + Y + ' tanpa RKM.' : '') + '</div></div>';
       var pct = r.rkmPct != null ? Math.round(r.rkmPct * 100) : 0;
       var kv = [['RKM tahun ' + Y, q0(r.rkm) + ' ' + u], ['RKM s.d. Q' + R.qNow + ' (quartal berjalan)', q0(r.rkmToQ) + ' ' + u], ['Sudah keluar ' + Y + ' (YTD)', q0(r.ytd) + ' ' + u],

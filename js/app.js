@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261203o'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261203p'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -301,7 +301,7 @@
     if (!isOwner()) return '<div class="card empty"><div class="ico">' + ICON.upload + '</div><h3>Belum ada data SAP</h3><p>Owner belum meng-upload data SAP. Silakan hubungi Owner.</p></div>';
     return '<div class="card empty"><div class="ico">' + ICON.upload + '</div><h3>Belum ada data SAP</h3>' +
       '<p>Upload file export SAP (MB52/ZMB52 untuk stok, ME3M untuk kontrak, MB51 untuk pemakaian) di halaman Data. ' +
-      'Data disimpan terenkripsi dan hanya bisa dibuka setelah login.</p><a class="btn primary" href="#/data">' + ICON.upload + ' Upload Data SAP</a></div>';
+      'Data disimpan terenkripsi dan hanya bisa dibuka setelah login.</p><a class="btn primary" href="#/data">' + ICON.upload + ' Upload Database</a></div>';
   }
 
   // ================= Routing =================
@@ -314,7 +314,7 @@
     cari: ['Cari Material', 'Cari dengan KIMAP atau deskripsi, cek stok Zona 7, harga & kontrak sekaligus'],
     kontrak: ['Kontrak (OA / RO)', 'Daftar Outline Agreement dari ME3M — klik untuk melihat semua material yang bisa ditarik'],
     'call-order': ['Call Order ke MIM', 'Atur material RO & BAU, lalu export ke template Excel'],
-    data: ['Data SAP', 'Versi data yang dipakai website · Owner dapat upload/update langsung di sini'],
+    data: ['Upload Database', 'Data SAP, kontrak, RKM & WPNB yang dipakai website · Owner dapat upload/update langsung di sini'],
     pengaturan: ['Pengaturan', 'Akun, pengguna, koneksi GitHub, Field & kode plant'],
     riwayat: ['Riwayat Order ke MIM', 'Semua Call Order yang sudah di-export, lengkap dengan tanggal & status'],
     rop: ['Notifikasi Re-Order Point W204', 'General Material · D&P (Drilling & Production) · Chemical · OCTG — Kritis, Re-order, Menunggu PO'],
@@ -1632,7 +1632,7 @@
     var owner = isOwner();
     view.innerHTML = pendingBanner() + statusCard() + (owner ? remindersCard() : '') +
       (owner
-        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update data SAP</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, MB25, List Kontrak Zona 7, ZEN Tools). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
+        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update database</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, MB25, RKM, List Kontrak Zona 7, ZEN Tools, KK Logistik / WPNB). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
         : '<div class="card card-pad muted">Hanya <b>Owner</b> yang dapat meng-upload data SAP. Di bawah ini versi data yang sedang dipakai website.</div>') +
       (S.lastLog ? '<div class="log" style="margin-top:14px">' + esc(S.lastLog) + '</div>' : '') +
       '<div class="ds-grid" style="margin-top:18px">' + Vault.TYPES.map(versionsCard).join('') + '</div>' +
@@ -1735,6 +1735,22 @@
         msg: zen && zen.date >= monthStart ? 'Data ZEN Tools bulan ' + BULAN[now.getMonth()] + ' sudah diupload' : 'Data ZEN Tools bulan ' + BULAN[now.getMonth()] + ' belum diupload' + (zen ? ' (terakhir ' + fmtDate(zen.date) + ')' : '') }
     ];
   }
+  // WPNB: rencana tahun anggaran berikutnya diharapkan ada mulai Oktober
+  function wpnbTargetYear() { var n = new Date(); return n.getMonth() >= 9 ? n.getFullYear() + 1 : n.getFullYear(); }
+  function wpnbReminder() {
+    var info = null, y = wpnbTargetYear();
+    try { info = wpnbMod().planInfo(); } catch (e) { info = null; }
+    if (!info) {
+      if (!S.wpnbChecked) {
+        S.wpnbChecked = 1;
+        wpnbMod().ensure().then(function () { if (currentRoute().name === 'data') render(); }).catch(function () {});
+      }
+      return { type: 'wpnb', tc: 'WPNB', ok: true, msg: 'Memeriksa rencana kerja WPNB…' };
+    }
+    var has = info.filter(function (p) { return p.year === y; })[0];
+    return { type: 'wpnb', tc: 'WPNB', ok: !!has,
+      msg: has ? 'Rencana kerja WPNB ' + y + ' sudah diupload (' + fmtDate(String(has.at).slice(0, 10)) + ')' : 'Rencana kerja WPNB ' + y + ' belum diupload' + (info.length ? ' (terakhir: tahun ' + info.map(function (p) { return p.year; }).join(', ') + ')' : '') };
+  }
   function remindersCard() {
     var due = dataReminders().filter(function (r) { return !r.ok; });
     if (!due.length) return '';
@@ -1755,6 +1771,7 @@
     fields().forEach(function (f) { f.plants.forEach(function (p) { activeP.push(p); }); });
     var R = {};
     dataReminders().forEach(function (r) { R[r.type] = r; });
+    R.wpnb = wpnbReminder();
     function card(o) {
       return '<div class="guide-card"><div class="guide-head"><span class="guide-tc mono">' + o.tc + '</span><span class="badge ' + o.freqCls + '">' + o.freq + '</span></div>' +
         '<div class="guide-title">' + o.title + '</div>' +
@@ -1764,8 +1781,8 @@
         (o.rem ? '<div class="guide-status ' + (o.rem.ok ? 'ok' : 'due') + '">' + (o.rem.ok ? '✓ ' : '● ') + esc(o.rem.msg) + '</div>' : '') + '</div>';
     }
     var guide = !owner ? '' :
-      '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Panduan tarik data SAP</h4>' +
-      '<p class="small muted" style="margin-top:0">Tarik file SAP (ZMB52, ZMB51, ME3M, MB25) + RKM tahunan + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
+      '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Panduan tarik data &amp; upload database</h4>' +
+      '<p class="small muted" style="margin-top:0">Tarik file SAP (ZMB52, ZMB51, ME3M, MB25) + RKM &amp; WPNB tahunan + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
       '<div class="guide-grid">' +
       card({ rem: R.stock, tc: 'ZMB52', title: 'Stok semua Field', freq: 'Setiap hari', freqCls: 'ok', file: tag + '_ZMB52',
         img: 'assets/tutorial/sap-zmb52.png',
@@ -1800,6 +1817,12 @@
         steps: ['Buka ZEN Tools: <a href="https://10.204.1.84:2731" target="_blank" rel="noopener" class="mono">https://10.204.1.84:2731</a> (jaringan kantor), login dengan akun ZEN Tools Anda.',
           'Pilih menu <b>Contract</b>.', 'Pilih <b>Data Monitoring Kontrak</b>.', '<b>Ekspor ke Excel</b>.', 'Upload di kotak upload di atas.'],
         extra: '<div class="small muted" style="margin-top:8px">Melengkapi kontrak ME3M: judul pekerjaan, nilai setelah amandemen, realisasi &amp; sisa nilai, tanggal selesai setelah amandemen, status kontrak. Masa berlaku diambil yang paling akhir dari ZEN Tools / List Kontrak Zona 7; nilai &amp; sisa nilai mengikuti data yang paling baru.</div>' }) +
+      card({ rem: R.wpnb, tc: 'WPNB', title: 'Rencana Kerja &amp; Anggaran (WP&amp;B) Logistik', freq: 'Setahun sekali', freqCls: 'ro', file: 'KK_LOGISTIK_TBN_' + wpnbTargetYear(),
+        steps: ['Siapkan file <b>KK Logistik ' + esc(home) + '</b> tahun anggaran baru setelah WP&amp;B disusun / disetujui (contoh: <b>KK_LOGISTIK_TBN_' + wpnbTargetYear() + '.xlsx</b>).',
+          'Pastikan ada sheet <b>1. Biaya Oprasional WH</b>, <b>2. Biaya Pengembangan WH</b>, <b>3. Biaya Transportasi BAU-MTA</b>, <b>4. Kontrak Sewa Angber Logistik</b>, masing-masing dengan kolom <b>Usulan</b> dan tabel <b>USULAN &lt;tahun&gt;</b> (No, Peralatan, Qty, Satuan, Harga, Total Biaya, Keterangan).',
+          'Upload di kotak upload di atas — file dikenali otomatis dan menjadi rencana kerja tahun yang tertulis di Excel.',
+          'Upload ulang bila ada revisi; laporan realisasi yang sudah diinput tidak terhapus, pagu yang diubah manual tetap dipakai.'],
+        extra: '<div class="small muted" style="margin-top:8px">Dipakai di menu <a href="#/wpnb">Monitoring WPNB</a>: anggaran per RK, item yang belum dibeli, dan realisasi per bulan. Tahun sebelumnya tetap tersimpan dan bisa dipilih di menu tersebut.</div>' }) +
       '</div></div>';
     return guide +
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Aturan versi data</h4><ol class="steps">' +
@@ -2028,6 +2051,27 @@
     if (!files.length) return;
     if (!isOwner()) { toast('Hanya Owner yang dapat meng-upload data', true); return; }
     var parsed = [], log = [];
+    // File KK Logistik (WPNB) → rencana kerja Monitoring WPNB, bukan data SAP
+    var wlog = [], rest = [];
+    for (var wi = 0; wi < files.length; wi++) {
+      var wf = files[wi], isW = false, wbuf = null;
+      if (/\.xls[xm]?$/i.test(wf.name)) {
+        try { wbuf = await wf.arrayBuffer(); isW = WpnbPlan.isPlanBook(XLSX.read(new Uint8Array(wbuf), { type: 'array', bookSheets: true }).SheetNames, wf.name); } catch (e) { isW = false; }
+      }
+      if (!isW) { rest.push(wf); continue; }
+      loading('Membaca rencana kerja WPNB dari ' + wf.name + '…');
+      try {
+        var wr = await wpnbMod().importFile(wf, wbuf);
+        wlog.push('✓ ' + wf.name + ' → rencana kerja WPNB ' + wr.year + (wr.replaced ? ' (menggantikan rencana ' + wr.year + ' sebelumnya)' : '') + ': ' + wr.progs + ' RK, ' + wr.items + ' item, total Rp ' + nf0.format(Math.round(wr.total)) +
+          (wr.notes.length ? '\n   ⚠ ' + wr.notes.join('\n   ⚠ ') : '') + '\n   Laporan realisasi yang sudah ada tidak berubah. Lihat di menu Monitoring WPNB.');
+        toast('Rencana kerja WPNB ' + wr.year + ' tersimpan');
+      } catch (e) { wlog.push('✗ ' + wf.name + ' (WPNB): ' + e.message); }
+    }
+    loading(false);
+    if (wlog.length) { S.lastLog = wlog.join('\n'); S.wpnbChecked = 0; }
+    files = rest;
+    if (!files.length) { render(); return; }
+    log = wlog.slice();
     try {
       for (var i = 0; i < files.length; i++) {
         var f = files[i];
@@ -2057,7 +2101,7 @@
           if (x.files.indexOf(p.name) < 0) x.files.push(p.name);
         });
       });
-      if (/⚠/.test(log.join('\n'))) toast('⚠ Ada peringatan pada file yang diupload — baca catatan upload di halaman Data SAP sebelum dipublikasikan', true);
+      if (/⚠/.test(log.join('\n'))) toast('⚠ Ada peringatan pada file yang diupload — baca catatan upload di halaman Upload Database sebelum dipublikasikan', true);
       loading('Mengenkripsi & menyimpan versi data…');
       var man = clone(S.man), changes = { files: {}, deletes: [], payloads: {} }, msgs = [];
       man.updatedAt = new Date().toISOString();
@@ -2215,7 +2259,7 @@
   }
   async function publish() {
     if (!S.pending) return;
-    if (S.pending.stale) { toast('Perubahan lokal sudah kedaluwarsa — buang dulu di halaman Data SAP', true); location.hash = '#/data'; return; }
+    if (S.pending.stale) { toast('Perubahan lokal sudah kedaluwarsa — buang dulu di halaman Upload Database', true); location.hash = '#/data'; return; }
     if (!(await canPublish())) {
       if (isMainOwner()) { toast('Hubungkan GitHub dulu di Pengaturan', true); location.hash = '#/pengaturan'; }
       else toast('Akses publikasi belum aktif — minta Owner Utama menyimpan koneksi GitHub di Pengaturan', true);

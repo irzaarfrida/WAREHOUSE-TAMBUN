@@ -287,7 +287,7 @@
     }
     function emptyPlan(y) {
       return '<div class="card empty"><div class="ico">📊</div><h3>Rencana kerja WPNB ' + y + ' belum diimpor</h3>' +
-        (canPlan() ? '<p>Klik <b>Import rencana (Excel)</b> lalu pilih file <b>KK LOGISTIK TBN ' + y + '.xlsx</b>. Website membaca blok <i>USULAN ' + y + '</i> di sheet 1–4 (Biaya Operasional WH, Pengembangan WH, Transportasi BAU-MTA, Sewa Angber).</p><button class="btn primary" data-wp="imp-open">Import rencana (Excel)</button>'
+        (canPlan() ? '<p>Upload file <b>KK LOGISTIK TBN ' + y + '.xlsx</b> di menu <a href="#/data">Upload Database</a>, atau klik <b>Import rencana (Excel)</b> lalu pilih file <b>KK LOGISTIK TBN ' + y + '.xlsx</b>. Website membaca blok <i>USULAN ' + y + '</i> di sheet 1–4 (Biaya Operasional WH, Pengembangan WH, Transportasi BAU-MTA, Sewa Angber).</p><button class="btn primary" data-wp="imp-open">Import rencana (Excel)</button>'
           : '<p>Owner belum mengimpor rencana kerja WPNB tahun ini.</p>') + '</div>';
     }
     function importCard(y) {
@@ -595,19 +595,40 @@
       } catch (e) { toast('Gagal membaca: ' + e.message, true); W.preview = null; }
       finally { loading(false); ctx.rerender(); }
     }
+    async function savePlanData(pv) {
+      await commit(function (D) {
+        D.plans = D.plans || {};
+        var old = D.plans[String(pv.year)];
+        var plan = { year: pv.year, kurs: pv.kurs, source: pv.source, importedAt: new Date().toISOString(), importedBy: S.user.name, programs: pv.programs };
+        if (old) plan.programs.forEach(function (p) { var o = old.programs.filter(function (q) { return q.no === p.no; })[0]; if (o && o.paguManual) { p.budget = o.budget; p.paguManual = o.paguManual; } });
+        D.plans[String(pv.year)] = plan;
+        return D;
+      }, 'WPNB: import rencana kerja ' + pv.year + ' dari ' + pv.source + ' (' + S.user.name + ')');
+    }
+    // Dipanggil dari halaman Upload Database
+    async function importFile(f, buf) {
+      var wb = root.XLSX.read(new Uint8Array(buf || await f.arrayBuffer()), { type: 'array' });
+      var pv = parsePlan(root.XLSX, wb);
+      pv.source = f.name;
+      await load(true);
+      var existed = !!W.data.plans[String(pv.year)];
+      await savePlanData(pv);
+      W.year = pv.year;
+      return { year: pv.year, total: pv.programs.reduce(function (a, p) { return a + (p.budget || 0); }, 0), progs: pv.programs.length,
+        items: pv.programs.reduce(function (a, p) { return a + p.items.length; }, 0), replaced: existed, notes: pv.notes };
+    }
+    function planInfo() {
+      if (!W.data || W.key !== S.key) return null;
+      return Object.keys(W.data.plans).sort().map(function (y) { var P = W.data.plans[y]; return { year: +y, at: P.importedAt, by: P.importedBy, source: P.source,
+        total: P.programs.reduce(function (a, p) { return a + (p.budget || 0); }, 0) }; });
+    }
+    async function ensure() { if (W.key !== S.key) { W.key = S.key; W.data = null; W.files = {}; } await load(); return planInfo(); }
     async function savePlan() {
       var pv = W.preview;
       if (!pv) return;
       loading('Menyimpan rencana kerja ' + pv.year + '…');
       try {
-        await commit(function (D) {
-          D.plans = D.plans || {};
-          var old = D.plans[String(pv.year)];
-          var plan = { year: pv.year, kurs: pv.kurs, source: pv.source, importedAt: new Date().toISOString(), importedBy: S.user.name, programs: pv.programs };
-          if (old) plan.programs.forEach(function (p) { var o = old.programs.filter(function (q) { return q.no === p.no; })[0]; if (o && o.paguManual) { p.budget = o.budget; p.paguManual = o.paguManual; } });
-          D.plans[String(pv.year)] = plan;
-          return D;
-        }, 'WPNB: import rencana kerja ' + pv.year + ' dari ' + pv.source + ' (' + S.user.name + ')');
+        await savePlanData(pv);
         W.year = pv.year; W.preview = null; W.tab = 'dash';
         toast('Rencana kerja ' + W.year + ' tersimpan');
       } catch (e) { toast('Gagal menyimpan: ' + e.message, true); }
@@ -748,7 +769,14 @@
       if (it && h) h.innerHTML = 'Rencana: <b>' + nfq.format(it.qty || 0) + ' ' + esc(it.unit) + ' · ' + fmtRp(it.total) + '</b>' + (it.note ? ' — ' + esc(it.note) : '');
     }
 
-    return { render: render, reload: function () { return load(true); } };
+    return { render: render, reload: function () { return load(true); }, importFile: importFile, planInfo: planInfo, ensure: ensure };
   };
-  root.WpnbPlan = { parse: parsePlan };
+  // File KK Logistik / WPNB dikenali dari nama sheet: "1. Biaya …" s.d. "4. …" + sheet RK/Resume
+  function isPlanBook(names, fileName) {
+    var nums = {};
+    (names || []).forEach(function (n) { var m = /^\s*([1-4])\s*\./.exec(n); if (m) nums[m[1]] = 1; });
+    var hasRk = (names || []).some(function (n) { return /RK\s*Logistik|RESUME\s*WP|Biaya\s*Op/i.test(n); });
+    return Object.keys(nums).length >= 3 && (hasRk || /KK.?LOGISTIK|WPNB|WP.?B/i.test(fileName || ''));
+  }
+  root.WpnbPlan = { parse: parsePlan, isPlanBook: isPlanBook };
 })(this);
