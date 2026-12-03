@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261203f'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261203i'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -318,7 +318,7 @@
     pengaturan: ['Pengaturan', 'Akun, pengguna, koneksi GitHub, Field & kode plant'],
     riwayat: ['Riwayat Order ke MIM', 'Semua Call Order yang sudah di-export, lengkap dengan tanggal & status'],
     rop: ['Notifikasi Re-Order Point W204', 'Material rutin & stok bersama Zona 7 — Kritis, Re-order, Menunggu PO, opsi STO'],
-    'rop-cek': ['Cek Material ROP', 'Pilih material → safety stock, ROP/Min, Max, kontrak, PO & aging'],
+    'rop-cek': ['Analisis Pergerakan Material', 'Pilih material → safety stock, ROP/Min, Max, RKM, kontrak, PO, pergerakan & aging'],
     tko: ['TKO & Referensi Warehouse', 'Tata Kerja, Pedoman & SOP — preview langsung atau download PDF'],
     pass: ['Pass Keluar Barang', 'Material keluar dari gudang — approval Owner / Co-Owner, lalu PDF Pass Keluar'],
     terima: ['Penerimaan Material', 'Material masuk — BASTB, SPB, LHPB & Form Denda Keterlambatan (TKO B7-084 Lampiran 3–7) dalam satu form'],
@@ -397,6 +397,8 @@
   }
 
   // ================= Halaman: Cari Material =================
+  // KIMAP lama yang sudah digabung ke KIMAP baru (padanan migrasi KIMAP)
+  function aliasTag(o) { return o && o.alias && o.alias.length ? ' <span class="badge" title="Stok/pemakaian/kontrak KIMAP lama ikut digabung ke KIMAP baru ini">KIMAP lama ' + esc(o.alias.join(', ')) + '</span>' : ''; }
   function renderSearch() {
     if (!hasData()) { view.innerHTML = emptyData(); return; }
     var f = S.filters;
@@ -472,7 +474,7 @@
     var it = item(o.m), F = mainFields();
     var canBau = o.zoneStock > 0 || o.other > 0;
     return '<tr class="clickable' + (active(it) ? ' in-cart' : '') + '" data-m="' + esc(o.m) + '">' +
-      '<td class="mat-cell"><div class="mat-desc">' + esc(o.d) + (o.u ? '<span class="uom">' + esc(o.u) + '</span>' : '') + '</div><div class="mat-code">' + esc(o.m) + ' ' + agingBadge(o) + (viaSyn ? ' <span class="badge syn" title="Ditemukan lewat sinonim">sinonim</span>' : '') + '</div></td>' +
+      '<td class="mat-cell"><div class="mat-desc">' + esc(o.d) + (o.u ? '<span class="uom">' + esc(o.u) + '</span>' : '') + '</div><div class="mat-code">' + esc(o.m) + aliasTag(o) + ' ' + agingBadge(o) + (viaSyn ? ' <span class="badge syn" title="Ditemukan lewat sinonim">sinonim</span>' : '') + '</div></td>' +
       '<td>' + priceCell(o) + '</td>' +
       F.map(function (x) { return '<td class="num">' + qtyPill(o.fs[x.i], x.f.home, fieldTitle(o, x.f)) + '</td>'; }).join('') +
       '<td class="c">' + otherBtn(o) + '</td>' +
@@ -526,7 +528,7 @@
     var rows = sortedStockRows(o, S.drawerAll);
     var stockRows = rows.map(function (r) {
       var f = idx.fieldOfPlant(r.plant);
-      return '<tr><td>' + (f ? '<b>' + esc(fieldLabel(f)) + '</b> <span class="small muted">' + esc(f.zone || '') + '</span>' : '<span class="muted">Plant lain</span>') + '</td><td class="mono">' + esc(r.plant) + '</td><td class="mono">' + esc(r.sloc) + '</td><td class="small">' + esc(r.batch || '-') + '</td><td class="num">' + qtyPill(r.qty, f && f.home) + '</td><td class="small muted">' + ddmm(idx.plantDates[r.plant]) + '</td></tr>';
+      return '<tr><td>' + (f ? '<b>' + esc(fieldLabel(f)) + '</b> <span class="small muted">' + esc(f.zone || '') + '</span>' : '<span class="muted">Plant lain</span>') + '</td><td class="mono">' + esc(r.plant) + '</td><td class="mono">' + esc(r.sloc) + (r.code ? '<div class="small muted">KIMAP lama ' + esc(r.code) + '</div>' : '') + '</td><td class="small">' + esc(r.batch || '-') + '</td><td class="num">' + qtyPill(r.qty, f && f.home) + '</td><td class="small muted">' + ddmm(idx.plantDates[r.plant]) + '</td></tr>';
     }).join('') || '<tr><td colspan="6" class="muted center">Tidak ada stok tercatat' + (S.drawerAll ? '' : ' (selain 0)') + '</td></tr>';
 
     // grafik pemakaian 24 bulan
@@ -556,7 +558,7 @@
     }).join('');
 
     d.innerHTML =
-      '<div class="drawer-head"><div style="flex:1;min-width:0"><div class="mat-code">' + esc(o.m) + (o.u ? ' · ' + esc(o.u) : '') + ' ' + agingBadge(o) + '</div><h2>' + esc(o.d) + '</h2>' +
+      '<div class="drawer-head"><div style="flex:1;min-width:0"><div class="mat-code">' + esc(o.m) + (o.u ? ' · ' + esc(o.u) : '') + aliasTag(o) + ' ' + agingBadge(o) + '</div><h2>' + esc(o.d) + '</h2>' +
       '<div class="picks" style="margin-top:12px">' + pick('ro', o.m, it && it.ro.on, !o.oa.length) + pick('bau', o.m, it && it.bau.on, false) + pick('out', o.m, isOut(it), false) +
       '<button class="btn sm ghost" data-act="copy" data-m="' + esc(o.m) + '" title="Salin KIMAP, deskripsi & stok">Salin KIMAP</button>' +
       '<button class="btn sm primary ana-btn" data-act="analisa" data-m="' + esc(o.m) + '" title="Tabel transaksi MB51 material ini — filter movement type">Analisa Material (MB51)</button></div></div>' +
@@ -1428,7 +1430,21 @@
         if (!S.idx || !S.idx.mats.has(m)) { toast('Material ' + m + ' belum ada di data SAP website', true); return; }
         setRO(m, true); var it = item(m, true); it.ro.qty = qty; saveCart();
         toast('Masuk Call Order (RO): ' + m + ' · qty ' + qty);
-      }
+      },
+      bauSources: function (m) {
+        var o = S.idx && S.idx.mats.get(m);
+        if (!o) return [];
+        return bauSources(o).filter(function (s) { return s.stock > 0; }).map(function (s) {
+          return { key: s.key, label: s.plants.join('/') + ' ' + s.label, stock: s.stock, plants: s.plants };
+        });
+      },
+      addBAU: function (m, key, qty, label) {
+        var o = S.idx && S.idx.mats.get(m);
+        if (!o) { toast('Material ' + m + ' belum ada di data SAP website', true); return; }
+        var it = item(o.m, true); it.bau.on = true; it.bau.alloc[key] = qty; saveCart();
+        toast('Masuk Call Order (BAU): ' + o.m + ' · ' + qty + ' dari ' + label);
+      },
+      inBAU: function (m) { var it = S.cart.items[m]; return it && it.bau && it.bau.on ? it.bau.alloc : null; }
     });
     return Rop;
   }

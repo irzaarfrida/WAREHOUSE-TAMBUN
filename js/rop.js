@@ -346,7 +346,7 @@
             if (ui.st === 'aktif') return /KRITIS|RE-ORDER|MENUNGGU/.test(r.status);
             return r.status === ui.st;
           });
-        html += '<div class="small muted" style="margin:6px 0">' + rows.length + ' material · urutan: Kritis, Re-order, Menunggu PO, Aman · klik baris untuk Cek Material</div>' +
+        html += '<div class="small muted" style="margin:6px 0">' + rows.length + ' material · urutan: Kritis, Re-order, Menunggu PO, Aman · klik baris untuk Analisis Pergerakan Material</div>' +
           '<div class="table-wrap"><table class="grid rop-table"><thead><tr><th>Status</th><th>Kode Material</th><th>Deskripsi</th><th>Sat</th><th>Tier FM</th><th class="num">Stok Aktual</th><th class="num">Reservasi Open</th><th class="num">Stok Tersedia</th><th class="num">PO Outst.</th><th class="num">Tersedia + PO</th><th class="num">Safety Stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th>Basis</th><th class="num">Qty To Be Order</th><th class="num">Est. Nilai (Rp)</th><th>Opsi STO</th><th class="num">W201</th><th class="num">W202</th><th class="num">Sisa RKM ' + R.year + '</th><th>No OA</th><th>Supplier</th><th class="num">DT (HK)</th><th class="num">Sisa Nilai Kontrak</th><th></th></tr></thead><tbody>' +
           rows.slice(0, ui.limit).map(function (r) {
             var inCart = ctx.inCart && ctx.inCart(r.m);
@@ -399,6 +399,7 @@
         (!isSB && r.sto ? '<div class="rop-note warn">⇄ BISA STO – tersedia W201: ' + q0(r.w201) + ' · W202: ' + q0(r.w202) + ' ' + esc(r.u) + '. Pertimbangkan STO dari ' + esc(r.stoFromR) + ' sebelum PR/PO.</div>' : '') +
         (r.notes && r.notes.length ? '<div class="rop-note">Catatan: ' + esc(r.notes.join(' · ')) + '</div>' : '') +
         ((stName === 'KRITIS' || stName === 'RE-ORDER') && r.qtyOrder > 0 && ctx.addOrder ? '<div style="margin-top:10px"><button class="btn primary" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '">+ Masukkan ke Call Order (' + q0(r.qtyOrder) + ' ' + esc(r.u) + ')</button> <button class="btn" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button></div>' : '<div style="margin-top:10px"><button class="btn sm" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button></div>') +
+        bauBox(r) +
         '</div>';
       // panel info
       var ct = r.contract;
@@ -414,7 +415,8 @@
           ['Tier fast moving (' + (R.year - 2) + '–' + (R.year - 1) + ')', r.tier || '–'], ['Keluar ' + (R.year - 2) + ' / ' + (R.year - 1), q0(r.qA) + ' / ' + q0(r.qB) + ' ' + esc(r.u)],
           ['Rata2/bln basis statis', q1(r.avgS)], ['Rata2/bln basis berjalan', q1(r.avgR)], ['Basis dipakai (tertinggi)', r.basis],
           ['Std dev bulanan', q1(isSB ? r.sd : r.rSd)], ['Keluar terakhir', r.last ? fd(r.last) + ' · ' + nf0.format(r.daysSince) + ' hari' : '—'],
-          ['Bulan ada keluar (24 bln)', q0(r.nMonths)], ['Stok zona W204 + W201 + W202', q0(r.stock + r.w201 + r.w202)]
+          ['Bulan ada keluar (24 bln)', q0(r.nMonths)], ['Stok W204 Tambun', q0(r.stock) + ' ' + esc(r.u || '')], ['Stok W201 Subang', q0(r.w201) + ' ' + esc(r.u || '')],
+          ['Stok W202 Jatibarang', q0(r.w202) + ' ' + esc(r.u || '')], ['Total stok Zona 7 (W204 + W201 + W202)', '<b>' + q0(r.stock + r.w201 + r.w202) + ' ' + esc(r.u || '') + '</b>']
         ]) + '</div>';
       // grafik
       var ag = root.ROP.aging(seriesOf(r.m), R.year, R.P.histStart);
@@ -468,6 +470,20 @@
     }
     function fmtShort(n) { return n >= 1e9 ? 'Rp ' + nf2.format(n / 1e9) + ' M' : n >= 1e6 ? 'Rp ' + nf1.format(n / 1e6) + ' jt' : rp(n); }
     function kpi(l, v, s) { return '<div class="rop-kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; }
+    function bauBox(r) {
+      if (!ctx.bauSources) return '';
+      var src = ctx.bauSources(r.m);
+      var need = r.sb ? (r.stoQty || r.procQty || 0) : (r.qtySaran || r.qtyOrder || 0);
+      var cur = ctx.inBAU ? ctx.inBAU(r.m) : null;
+      var curTxt = cur ? Object.keys(cur).map(function (k) { var s0 = src.filter(function (x) { return x.key === k; })[0]; return (s0 ? s0.label : k.replace(/^[FP]:/, '')) + ' ' + q0(cur[k]); }).join(', ') : '';
+      if (!src.length) return '<div class="rop-bau"><b>Opsi BAU</b> <span class="small muted">— tidak ada stok material ini di field lain.</span></div>';
+      return '<div class="rop-bau"><div class="rop-bau-h"><b>Opsi BAU (Bantuan Antar Unit)</b> <span class="small muted">· ' + src.length + ' field punya stok</span>' + (curTxt ? ' <span class="rop-st warn">Sudah di Call Order: ' + esc(curTxt) + '</span>' : '') + '</div>' +
+        '<div class="toolbar" style="gap:8px;flex-wrap:wrap"><select class="input sm" id="ropBauSrc" style="min-width:260px">' +
+        src.map(function (x) { return '<option value="' + esc(x.key) + '" data-stock="' + x.stock + '" data-label="' + esc(x.label) + '">' + esc(x.label) + ' — stok ' + q0(x.stock) + ' ' + esc(r.u || '') + '</option>'; }).join('') +
+        '</select><input class="input sm" id="ropBauQty" type="number" min="1" step="any" style="width:110px" value="' + Math.max(1, Math.min(need || 1, src[0].stock)) + '" title="Qty BAU">' +
+        '<button class="btn sm primary" id="ropBauAdd" data-m="' + esc(r.m) + '">+ BAU ke Call Order</button>' +
+        '<span class="small muted">Saran qty: ' + (need ? q0(need) + ' ' + esc(r.u || '') : '—') + '</span></div></div>';
+    }
     function rkmCard(r, R) {
       var Y = R.year, u = esc(r.u || '');
       var head = '<div class="card card-pad rop-rkm"><h4 class="section-title">Kebutuhan RKM ' + Y + ' vs realisasi</h4>';
@@ -594,6 +610,15 @@
         });
       });
       renderPick(view);
+      var bs = view.querySelector('#ropBauSrc'), bq = view.querySelector('#ropBauQty'), bb = view.querySelector('#ropBauAdd');
+      if (bs && bq) bs.addEventListener('change', function () { var op = bs.options[bs.selectedIndex]; var mx = +op.getAttribute('data-stock'); if (+bq.value > mx) bq.value = mx; });
+      if (bb) bb.addEventListener('click', function () {
+        var op = bs.options[bs.selectedIndex], q = +bq.value, mx = +op.getAttribute('data-stock');
+        if (!(q > 0)) { bq.focus(); return; }
+        if (q > mx) q = mx;
+        ctx.addBAU(bb.getAttribute('data-m'), bs.value, q, op.getAttribute('data-label'));
+        renderCek(view);
+      });
       view.querySelectorAll('[data-rop-order]').forEach(function (b) { b.addEventListener('click', function () { ctx.addOrder(b.getAttribute('data-rop-order'), +b.getAttribute('data-qty')); }); });
     }
     function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }

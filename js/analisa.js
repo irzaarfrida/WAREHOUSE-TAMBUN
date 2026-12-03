@@ -58,7 +58,13 @@
       el.innerHTML = '<div class="ana-box"><div class="ana-head"><div><div class="mat-code">' + esc(m) + '</div><h2>Analisa Material</h2></div><button class="icon-btn" data-ana="close">✕</button></div><div class="ana-body"><div class="muted">Memuat detail transaksi MB51…</div></div></div>';
       try { A.det = await ctx.loadDet(); }
       catch (e) { A.det = null; el.querySelector('.ana-body').innerHTML = '<div class="card card-pad"><b>Gagal memuat detail MB51</b><div class="small muted">' + esc(e.message) + '</div></div>'; return; }
-      A.rows = ((A.det && A.det.m[m]) || []).slice().sort(function (a, b) { return a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0; });
+      // gabungkan transaksi KIMAP lama ↔ KIMAP baru (padanan dari master ROP / migrasi KIMAP)
+      var K = (window.ROP_MASTER && window.ROP_MASTER.kimap) || {}, root0 = K[m] || m, codes = [root0];
+      Object.keys(K).forEach(function (o) { if (K[o] === root0 && codes.indexOf(o) < 0) codes.push(o); });
+      A.alias = codes.filter(function (c) { return c !== m && A.det && A.det.m[c] && A.det.m[c].length; });
+      A.rows = [];
+      codes.forEach(function (c) { ((A.det && A.det.m[c]) || []).forEach(function (r) { A.rows.push(c === m ? r : r.concat([c])); }); });
+      A.rows.sort(function (a, b) { return a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0; });
       A.f = emptyFilter();
       render();
     }
@@ -84,7 +90,7 @@
       var el = document.getElementById('anaOv'); if (!el) return;
       var o = A.o || {}, u = o.u || '', body = el.querySelector('.ana-body'), head = el.querySelector('.ana-head');
       head.innerHTML = '<div style="min-width:0"><div class="mat-code">' + esc(A.m) + (u ? ' · ' + esc(u) : '') + '</div><h2>Analisa Material — ' + esc(o.d || '') + '</h2>' +
-        '<div class="small muted">Detail transaksi MB51 ' + (A.det && A.det.min ? dmy(A.det.min) + ' s/d ' + dmy(A.det.max) : '') + '</div></div><button class="icon-btn" data-ana="close">✕</button>';
+        '<div class="small muted">Detail transaksi MB51 ' + (A.det && A.det.min ? dmy(A.det.min) + ' s/d ' + dmy(A.det.max) : '') + (A.alias && A.alias.length ? ' · termasuk transaksi KIMAP lama/padanan <b class="mono">' + A.alias.map(esc).join(', ') + '</b>' : '') + '</div></div><button class="icon-btn" data-ana="close">✕</button>';
       if (!A.det) {
         body.innerHTML = '<div class="card card-pad remind-card"><b>Detail transaksi MB51 belum tersedia.</b><div class="small">Upload file ZMB51 (Detail list) di halaman <b>Data SAP</b> — mulai versi ini website menyimpan detail semua movement type untuk Analisa Material.</div></div>';
         return;
@@ -150,7 +156,7 @@
             '<td class="nowrap"><b class="mono">' + r[3] + '</b><div class="small muted">' + esc(mvtText(r[3])) + '</div></td>' +
             '<td class="num ' + (r[4] < 0 ? 'q-out' : 'q-in') + '">' + (r[4] > 0 ? '+' : '') + fmtQ(r[4]) + '</td>' +
             (sm ? '<td class="num">' + (sm.bal.has(r) ? '<b>' + fmtQ(sm.bal.get(r)) + '</b>' : '<span class="muted small" title="Tidak mengubah stok unrestricted">—</span>') + '</td>' : '') + '<td class="num small">' + fmtRp(r[5]) + '</td>' +
-            '<td class="mono small">' + esc(r[6]) + '</td><td class="mono small">' + esc(r[7] === '0' ? '' : r[7]) + '</td><td class="small">' + esc(r[8]) + '</td><td class="small">' + esc(r[9]) + '</td><td class="mono small">' + esc(r[10]) + '</td></tr>';
+            '<td class="mono small">' + esc(r[6]) + (r[12] ? '<div class="small muted" title="Transaksi tercatat dengan KIMAP lama">KIMAP lama ' + esc(r[12]) + '</div>' : '') + '</td><td class="mono small">' + esc(r[7] === '0' ? '' : r[7]) + '</td><td class="small">' + esc(r[8]) + '</td><td class="small">' + esc(r[9]) + '</td><td class="mono small">' + esc(r[10]) + '</td></tr>';
         }).join('') : '<tr><td colspan="' + (sm ? 12 : 11) + '" class="muted center" style="padding:20px">Tidak ada transaksi sesuai filter</td></tr>') +
         '</tbody></table></div>' +
         (list.length > A.limit ? '<div class="card-pad toolbar"><span class="small muted">Menampilkan ' + A.limit + ' dari ' + list.length + ' transaksi</span><button class="btn sm" data-ana="more">Tampilkan lebih banyak</button></div>' : '') + '</div>';

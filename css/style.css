@@ -1008,3 +1008,6 @@ body.ana-lock { overflow: hidden; }
 .rop-aging-t th, .rop-aging-t td { text-align: center !important; vertical-align: middle; }
 .rop-aging-t th:first-child, .rop-aging-t td:first-child { text-align: left !important; width: 170px; }
 .rop-aging-t .rop-age { white-space: normal; line-height: 1.25; }
+
+.rop-bau { margin-top: 12px; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: 10px; background: var(--bau-soft); }
+.rop-bau-h { margin-bottom: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

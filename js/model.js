@@ -205,12 +205,17 @@
   function build(ds, settings) {
     var today = todayStr();
     var mats = new Map();
-    function mat(code) {
+    // Padanan KIMAP lama -> KIMAP baru (master dari Dashboard ROP): material lama & baru digabung jadi satu (kode baru)
+    var KIM = (root.ROP_MASTER && root.ROP_MASTER.kimap) || {};
+    function canon(code) { return KIM[code] || code; }
+    function mat(code0) {
+      var code = canon(code0);
       var o = mats.get(code);
       if (!o) {
-        o = { m: code, d: '', u: '', st: {}, stv: {}, rows: [], oa: [], use: {} };
+        o = { m: code, d: '', u: '', st: {}, stv: {}, rows: [], oa: [], use: {}, alias: [] };
         mats.set(code, o);
       }
+      if (code0 !== code && o.alias.indexOf(code0) < 0) o.alias.push(code0);
       return o;
     }
     var plantsAll = {}, plantDates = {};
@@ -225,12 +230,12 @@
         plantsAll[pl] = 1; plantDates[pl] = P.date;
         P.rows.forEach(function (r) {
           if (!keepStockRow(r, homePlants)) return;
-          var o = mat(r[1]);
-          // deskripsi mengikuti MB52 (utamakan plant home)
-          if (!o.d || homePlants.indexOf(pl) >= 0) { o.d = r[2] || o.d; o.u = r[6] || o.u; }
+          var o = mat(r[1]), isNew = o.m === r[1];
+          // deskripsi mengikuti MB52 (utamakan plant home & KIMAP baru)
+          if (!o.d || (isNew && homePlants.indexOf(pl) >= 0) || (isNew && o.dOld)) { o.d = r[2] || o.d; o.u = r[6] || o.u; o.dOld = !isNew; }
           o.st[pl] = (o.st[pl] || 0) + r[5];
           if (r[7] != null) o.stv[pl] = (o.stv[pl] || 0) + r[7];
-          o.rows.push({ plant: pl, sloc: r[3], batch: r[4], qty: r[5], uom: r[6], value: r[7], cur: r[8], transit: r[9] });
+          o.rows.push({ plant: pl, sloc: r[3], batch: r[4], qty: r[5], uom: r[6], value: r[7], cur: r[8], transit: r[9], code: r[1] !== o.m ? r[1] : undefined });
         });
       });
     }
@@ -313,7 +318,13 @@
         var a = ds.mb51.agg[m];
         var o = mat(m);
         if (!o.d) { o.d = a.d; o.u = a.u; }
-        o.use = a.p;
+        if (!o._useMerged && o.m === m && !Object.keys(o.use).length) { o.use = a.p; return; }
+        // gabung pemakaian KIMAP lama + baru (salin agar data asli tidak berubah)
+        if (!o._useMerged) { var cp = {}; Object.keys(o.use).forEach(function (pl) { cp[pl] = Object.assign({}, o.use[pl]); }); o.use = cp; o._useMerged = true; }
+        Object.keys(a.p).forEach(function (pl) {
+          var dst = o.use[pl] || (o.use[pl] = {});
+          Object.keys(a.p[pl]).forEach(function (d) { dst[d] = (dst[d] || 0) + a.p[pl][d]; });
+        });
       });
     }
 
@@ -344,6 +355,7 @@
     root.Search.beginIndex();
     mats.forEach(function (o) {
       o.ix = root.Search.prepare(o.m, o.d);
+      if (o.alias && o.alias.length) o.ix.code = [o.m].concat(o.alias).join(' ').toUpperCase();
       // stok per field
       o.fs = settings.fields.map(function (f) {
         var q = 0, has = false;
@@ -392,6 +404,11 @@
       list.push(o);
     });
 
+    // cari dengan KIMAP lama pun ketemu material (kode baru)
+    var _get = mats.get.bind(mats), _has = mats.has.bind(mats);
+    mats.get = function (k) { return _get(k) || (KIM[k] ? _get(KIM[k]) : undefined); };
+    mats.has = function (k) { return _has(k) || (!!KIM[k] && _has(KIM[k])); };
+    mats.canon = canon;
     return {
       mats: mats, list: list, oaMap: oaMap, plantsAll: Object.keys(plantsAll).sort(), plantDates: plantDates,
       home: home, homePlants: homePlants, homeDate: homePlants.map(function (p) { return plantDates[p]; }).filter(Boolean).sort().pop() || null,
