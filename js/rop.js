@@ -40,14 +40,18 @@
   }
   // Klasifikasi material stok bersama Zona 7 (selain master Excel): Drilling & Production, OCTG, Chemical.
   // Selain itu = General Material (gen mat).
-  var RX_DP = /^(REDRESS|PCKR|PACKER|RUBBER,PACKER|ELEMENT,PACKER|PLUG\b|PLUG,|NIPPLE,(LANDING|SEAT|NO-GO|NOGO)|DOOR,SLDNG|SLEEVE,(SLDNG|SLIDING)|SLIDING|ROD,(SUCKER|POLISH|PONY)|PONY ROD|POLISHED ROD|COUPLING,SUCKER|PUMP,(SUCKER|ROD|SUB|ESP|INSERT|TUBING|PCP|SRP)|ESP\b|ANCHOR,(TBG|TUBING)|TBG ANCHOR|TUBING ANCHOR|SEAL ASSY|SEAL,BORE|ON-OFF|ON OFF|BLAST JOINT|MANDREL|VALVE,(GAS LIFT|STANDING|TRAVELING|SSSV|SAFETY,SUBSURFACE)|GLV\b|SSSV|PERFORAT|GUN,PERF|BIT,|BIT\b|SCRAPER|LINER HANGER|HANGER,(LINER|TBG|TUBING|CSG|CASING)|RETAINER|BRIDGE PLUG|FLOAT,|COLLAR,FLOAT|SHOE,(FLOAT|GUIDE|CSG|CASING)|CENTRALIZER|STABILIZER|WIPER PLUG|JAR,|SUB,(XOVER|CROSSOVER|BIT|LIFT|SAVER|PUMP)|XOVER|X-OVER|CROSSOVER|WIRELINE|BARREL,PUMP|PLUNGER|SEATING|CAGE,(BALL|VALVE)|BALL AND SEAT|ROD GUIDE|ROD,GUIDE|TUBING HEAD|TBG HEAD|CASING HEAD|CSG HEAD|WELLHEAD|WH,|CHRISTMAS TREE|X-MAS|XMAS|STUFFING BOX|BOP|ROTATING HEAD|DRILL|SPEAR|OVERSHOT|FISHING|MILL,|JUNK|PCKR,|BHA)/;
+  var RX_DP = /^(REDRESS|PCKR|PACKER|RUBBER,PACKER|ELEMENT,PACKER|PLUG\b|PLUG,|NIPPLE,(LANDING|SEAT|NO-GO|NOGO)|DOOR,SLDNG|SLEEVE,(SLDNG|SLIDING)|SLIDING|ROD,(SUCKER|POLISH|PONY)|PONY ROD|POLISHED ROD|COUPLING,SUCKER|PUMP,(SUCKER|ROD|SUB|ESP|INSERT|TUBING|PCP|SRP)|ESP\b|ANCHOR,(TBG|TUBING)|TBG ANCHOR|TUBING ANCHOR|SEAL ASSY|SEAL,BORE|ON-OFF|ON OFF|BLAST JOINT|MANDREL|VALVE,(GAS LIFT|STANDING|TRAVELING|SSSV|SAFETY,SUBSURFACE)|GLV\b|SSSV|PERFORAT|GUN,PERF|BIT,|BIT\b|SCRAPER|LINER HANGER|HANGER,(LINER|TBG|TUBING|CSG|CASING)|RETAINER|BRIDGE PLUG|FLOAT,|COLLAR,FLOAT|SHOE,(FLOAT|GUIDE|CSG|CASING)|CENTRALIZER|STABILIZER|WIPER PLUG|JAR,|SUB,(XOVER|CROSSOVER|BIT|LIFT|SAVER|PUMP)|XOVER|X-OVER|CROSSOVER|WIRELINE|BARREL,PUMP|PLUNGER|SEATING|CAGE,(BALL|VALVE)|BALL AND SEAT|ROD GUIDE|ROD,GUIDE|TUBING HEAD|TBG HEAD|CASING HEAD|CSG HEAD|WELLHEAD|WH,|CHRISTMAS TREE|X-MAS|XMAS|STUFFING BOX|BOP|ROTATING HEAD|DRILL ?(BIT|PIPE|COLLAR|STRING)|DRILLING|SPEAR|OVERSHOT|FISHING|MILL,|JUNK|PCKR,|BHA)/;
+  // istilah Drilling & Production di posisi mana pun pada deskripsi (wellhead / X-mas tree / BOP / downhole / artificial lift)
+  var RX_DP2 = /(^|[^A-Z0-9])(XTREE|XTRE|X-TREE|X TREE|XMAS|X-MAS|X MAS|CHRISTMAS|WELLHEAD|WELL HEAD|WH|BOP|BPV|CHOKE|SWAB|PACKER|PCKR|SUCKER|SLDNG|DOWNHOLE|DHSV|SSSV|PSL ?[1-4]|API ?6A|ESP|PCP|TBG HANGER|TUBING HANGER|CSG HANGER|CASING HANGER|TBG HEAD|TUBING HEAD|CSG HEAD|CASING HEAD|WIRELINE|SLICKLINE|WORKOVER|DRILLING|GAS LIFT|LANDING NIPPLE|STUFFING BOX|POLISHED ROD|PUMPING UNIT|HORSE ?HEAD|PDC|TBGXO|CSGXO|TBG XO|SSD|SLIDING SIDE DOOR|BLAST JOINT|JOINT,BLAST|ON-OFF TOOL|TUBING ANCHOR|TBG ANCHOR|BRIDGE PLUG|CEMENT RETAINER|FLOAT SHOE|FLOAT COLLAR|LINER HANGER|ROLLER CONE|TRICONE|ROCK BIT|DRILL BIT|BIT,DRILL|MATA BOR|MATABOR|HANGER|HANGER,PIPE|PIPE HANGER)([^A-Z0-9]|$)/;
   var RX_OCTG = /(^|[^A-Z])(PIPE|TUBING|TBG|PUP JOINT|PUP JNT|PJOINT|P\.JOINT|CSG|CASING|OCTG)([^A-Z]|$)/;
   var RX_CHEM = /^(CHEM|CHEMICAL)|(^|[^A-Z])(INHIBITOR|DEMULSIFIER|BIOCIDE|SURFACTANT|SCALE INHIB|PARAFFIN|CORR INHIB|DEFOAMER|FLOCCULANT|COAGULANT|H2S SCAVENGER|SCAVENGER|POUR POINT|SOLVENT|ACID|KCL|POTASSIUM CHLORIDE|CALCIUM CHLORIDE|SODIUM CHLORIDE|BENTONITE|BARITE|POLYMER|ALUMINIUM SULFATE|ALUMINUM SULFATE|CAUSTIC|SODA ASH|LIME|METHANOL|GLYCOL|CEMENT)([^A-Z]|$)/;
   function classify(desc) {
     var d = String(desc || '').toUpperCase().trim();
     if (!d) return null;
     if (RX_CHEM.test(d)) return 'CHEMICAL';
-    if (RX_DP.test(d) || /^(SEAL,(WH|TBG|TUBING|CSG|CASING)|CUP,(TBG )?SWAB|SWAB)/.test(d)) return 'D&P';
+    if (RX_DP.test(d) || RX_DP2.test(d) || /^(SEAL,(WH|TBG|TUBING|CSG|CASING)|CUP,(TBG )?SWAB|SWAB)/.test(d)) {
+      return 'D&P';
+    }
     var noun = d.split(',')[0].trim();
     if (/(^|[^A-Z])OCTG([^A-Z]|$)/.test(d) || (/^(PIPE|TUBING|TBG|CSG|CASING|PUP JOINT|PUP JNT|PJOINT|P\.JOINT)\b/.test(noun) && !/SS ?316|SS ?304|INSTR|STAINLESS/.test(d))) return 'OCTG';
     return null;
@@ -317,7 +321,7 @@
       return R;
     }
 
-    var STC = { 'KRITIS': 'bad', 'RE-ORDER': 'warn', 'MENUNGGU PO': 'info', 'AMAN': 'ok', 'STOK BERSAMA': 'sb', 'PERLU PENGADAAN': 'bad', 'BISA STO': 'warn', 'CUKUP': 'ok', 'TIDAK DIPAKAI': '' };
+    var STC = { 'KRITIS': 'bad', 'RE-ORDER': 'warn', 'MENUNGGU PO': 'info', 'AMAN': 'ok', 'STOK BERSAMA': 'sb', 'D&P · CHEMICAL · OCTG': 'sb', 'PERLU PENGADAAN': 'bad', 'BISA STO': 'warn', 'CUKUP': 'ok', 'TIDAK DIPAKAI': '' };
     function badge(s) { return s ? '<span class="rop-st ' + (STC[s] || '') + '">' + esc(s) + '</span>' : '<span class="small muted">non-FM</span>'; }
     function dateLine(R) {
       var sd = (S.idx && S.idx.homeDate) || (S.ds.stock && S.ds.stock.plants && S.ds.stock.plants[DEFAULT_P.home] && S.ds.stock.plants[DEFAULT_P.home].date) || (S.ds.stock && S.ds.stock.date), od = S.ds.oa && S.ds.oa.date, rd = S.ds.mb25 && S.ds.mb25.date;
@@ -338,10 +342,10 @@
         '<div class="rop-tiles">' +
         tile('bad', 'General – Kritis', s.kritis, 'rutin', 'KRITIS') + tile('warn', 'General – Re-order', s.reorder, 'rutin', 'RE-ORDER') +
         tile('info', 'General – Menunggu PO', s.menunggu, 'rutin', 'MENUNGGU PO') + tile('ok', 'General – Aman', s.aman, 'rutin', 'AMAN') +
-        tile('bad', 'Stok bersama – Perlu pengadaan', s.sbPerlu, 'sb', 'PERLU PENGADAAN') + tile('warn', 'Stok bersama – Bisa STO', s.sbSto, 'sb', 'BISA STO') +
-        '</div><div class="small muted">Estimasi nilai order General Material (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan stok bersama: <b>' + rp(s.valSB) + '</b></div></div>';
+        tile('bad', 'D&amp;P · Chemical · OCTG – Perlu pengadaan', s.sbPerlu, 'sb', 'PERLU PENGADAAN') + tile('warn', 'D&amp;P · Chemical · OCTG – Bisa STO', s.sbSto, 'sb', 'BISA STO') +
+        '</div><div class="small muted">Estimasi nilai order General Material (Kritis + Re-order): <b>' + rp(s.valOrder) + '</b> · Estimasi pengadaan D&amp;P · Chemical · OCTG: <b>' + rp(s.valSB) + '</b></div></div>';
       html += '<div class="card card-pad"><div class="toolbar rop-tools">' +
-        '<div class="rop-seg"><button class="' + (ui.tab === 'rutin' ? 'on' : '') + '" data-rop-tab="rutin" data-rop-st="aktif">General Material</button><button class="' + (ui.tab === 'sb' ? 'on' : '') + '" data-rop-tab="sb" data-rop-st="aktif" title="Drilling &amp; Production, Chemical, OCTG">Stok bersama Zona 7 (D&amp;P · Chemical · OCTG)</button></div>' +
+        '<div class="rop-seg"><button class="' + (ui.tab === 'rutin' ? 'on' : '') + '" data-rop-tab="rutin" data-rop-st="aktif">General Material</button><button class="' + (ui.tab === 'sb' ? 'on' : '') + '" data-rop-tab="sb" data-rop-st="aktif" title="Drilling &amp; Production, Chemical, OCTG — stok bersama Zona 7">D&amp;P · Chemical · OCTG</button></div>' +
         '<input class="input sm" id="ropQ" placeholder="Cari kode / deskripsi…" value="' + esc(ui.q) + '" style="flex:1;min-width:180px">' +
         (ui.tab === 'rutin' ? '<select class="input sm" id="ropSt"><option value="aktif"' + (ui.st === 'aktif' ? ' selected' : '') + '>Kritis + Re-order + Menunggu PO</option>' +
           ['KRITIS', 'RE-ORDER', 'MENUNGGU PO', 'AMAN', 'semua'].map(function (v) { return '<option value="' + v + '"' + (ui.st === v ? ' selected' : '') + '>' + (v === 'semua' ? 'Semua material' : v) + '</option>'; }).join('') + '</select>' +
@@ -390,7 +394,7 @@
         '<li>Safety Stock = ' + P.sf + ' × std dev bulanan × √(lead time ÷ ' + P.hk + ') · ROP/Min = ⌈SS + pemakaian selama lead time⌉ · Max = ⌈ROP + ' + P.maxM + ' bulan pemakaian⌉.</li>' +
         '<li>Hanya material <b>fast moving</b> (keluar di ' + (R.year - 2) + ' dan/atau ' + (R.year - 1) + ' → Tier 1 / Tier 2) yang masuk notifikasi. <b>Stok tersedia = stok aktual W204 (ZMB52) − reservasi open (MB25)</b>; PO outstanding dari ME3M (<i>Still to be delivered</i>).</li>' +
         '<li>Status: AMAN bila stok tersedia ≥ ROP · MENUNGGU PO bila tersedia + PO ≥ ROP · KRITIS bila tersedia &lt; SS · selain itu RE-ORDER. Qty to be order = Max − (tersedia + PO), dibatasi sisa nilai kontrak ÷ harga.</li>' +
-        '<li>Stok bersama Zona 7 (' + Object.keys((root.ROP_MASTER || {}).sb || {}).length + ' material OCTG &amp; chemical): bila di bawah ROP → BISA STO dari ' + P.p2 + '/' + P.p3 + ' bila ada stok, selain itu PERLU PENGADAAN.</li></ol></details>';
+        '<li><b>D&amp;P · Chemical · OCTG</b> (stok bersama Zona 7 — Drilling &amp; Production: wellhead/X-mas tree, packer, plug, landing nipple, sliding door, bit, sucker rod, dll; Chemical; OCTG: tubing, casing, pup joint, pipa; + ' + Object.keys((root.ROP_MASTER || {}).sb || {}).length + ' material master Excel). <b>General Material</b> = selain itu. Bila di bawah ROP → BISA STO dari ' + P.p2 + '/' + P.p3 + ' bila ada stok, selain itu PERLU PENGADAAN.</li></ol></details>';
     }
 
     // ---------------- Cek Material ----------------
@@ -405,7 +409,7 @@
       var isSB = !!r.sb;
       var stName = isSB ? r.status : r.rStatus;
       html += '<div class="card card-pad"><div class="rop-title"><div><div class="mono small muted">' + esc(r.m) + '</div><h2 style="margin:2px 0">' + esc(r.d) + '</h2><div class="small muted">Satuan: ' + esc(r.u) + ' · Lead time ' + (isSB ? r.lt : r.rLt) + ' HK · Basis ' + r.basis + '</div></div><div class="rop-badges">' +
-        (isSB ? '<span class="rop-st sb">STOK BERSAMA ' + esc(r.group || '') + '</span>' : '') + badge(stName) + (r.tier ? '<span class="rop-st info">' + r.tier + '</span>' : '<span class="rop-st">NON-FM</span>') + '</div></div>' +
+        (isSB ? '<span class="rop-st sb">' + esc(r.group || 'D&P · CHEMICAL · OCTG') + '</span>' : '') + badge(stName) + (r.tier ? '<span class="rop-st info">' + r.tier + '</span>' : '<span class="rop-st">NON-FM</span>') + '</div></div>' +
         '<div class="rop-decision ' + (STC[stName] || '') + '">' + decision(r, R) + '</div>' +
         '<div class="rop-kpis">' +
         kpi('Stok tersedia', q0(r.avail), 'aktual ' + q0(r.stock) + ' − reservasi ' + q0(r.res)) +
@@ -477,7 +481,7 @@
         if (r.status === 'PERLU PENGADAAN') return '⚠ PERLU PENGADAAN – stok W204 ' + q0(r.avail) + ' ' + u + ' di bawah ROP ' + q0(r.rop) + ' dan W201/W202 tidak ada stok. Pengadaan ' + q0(r.procQty) + ' ' + u + ' (± ' + rp(r.procVal) + ')' + (r.oa ? ' · OA ' + esc(r.oa) + ' – ' + esc(r.vendor) : '') + '.';
         if (r.status === 'MENUNGGU PO') return '⏳ MENUNGGU PO – stok W204 di bawah ROP, tertutup PO outstanding ' + q0(r.poOut) + ' ' + u + '. Pantau kedatangan.';
         if (r.status === 'CUKUP') return '✓ CUKUP – stok W204 ' + q0(r.avail) + ' ' + u + ' ≥ ROP ' + q0(r.rop) + '.';
-        return 'Material stok bersama ini tidak dipakai W204 dalam 24 bulan terakhir.';
+        return 'Material D&P · Chemical · OCTG ini tidak dipakai W204 dalam 24 bulan terakhir.';
       }
       var s = r.rStatus;
       if (s === 'KRITIS') return '⚠ KRITIS – stok tersedia ' + q0(r.avail) + ' ' + u + ' di bawah safety stock ' + q1(r.rSs) + '. Kebutuhan order ' + q0(r.qtySaran) + ' ' + u +
@@ -572,7 +576,7 @@
     }
     // ---- pencarian material (gaya Cari Material) ----
     var SEARCH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
-    var PF = [['KRITIS', 'Kritis'], ['RE-ORDER', 'Re-order'], ['MENUNGGU PO', 'Menunggu PO'], ['AMAN', 'Aman'], ['SB', 'Stok bersama Zona 7 (D&P · Chemical · OCTG)']];
+    var PF = [['KRITIS', 'Kritis'], ['RE-ORDER', 'Re-order'], ['MENUNGGU PO', 'Menunggu PO'], ['AMAN', 'Aman'], ['SB', 'D&P · Chemical · OCTG']];
     function pickerHtml(R) {
       return '<div class="search-hero">' +
         '<div class="searchbox">' + SEARCH_SVG + '<input id="ropPick" autocomplete="off" spellcheck="false" placeholder="Cari KIMAP atau deskripsi — contoh: gauge 4-1/2" value="' + esc(ui.pq || '') + '"><span class="kbd">/</span></div>' +
@@ -603,7 +607,7 @@
       box.innerHTML = '<div class="card rop-results">' + (list.length ? list.slice(0, 60).map(function (x) {
         var st = x.sb ? x.status : x.rStatus;
         return '<div class="rop-res' + (x.m === ui.sel ? ' sel' : '') + '" data-rop-pick="' + esc(x.m) + '"><div class="rr-main"><span class="mono small muted">' + esc(x.m) + '</span><div class="rr-d">' + esc(x.d) + '</div></div>' +
-          '<div class="rr-meta">' + (x.sb ? '<span class="rop-st sb">STOK BERSAMA</span>' : '') + badge(st) +
+          '<div class="rr-meta">' + (x.sb ? '<span class="rop-st sb">' + esc(x.group || '') + '</span>' : '') + badge(st) +
           '<span class="small muted">Tersedia <b>' + q0(x.avail) + '</b> · ROP <b>' + q0(x.sb ? x.rop : x.rRop) + '</b> ' + esc(x.u || '') + '</span></div></div>';
       }).join('') + (list.length > 60 ? '<div class="small muted" style="padding:10px 14px">Menampilkan 60 dari ' + nf0.format(list.length) + ' — perjelas kata kunci.</div>' : '')
         : '<div class="muted" style="padding:16px">Tidak ada material yang cocok.</div>') + '</div>';
