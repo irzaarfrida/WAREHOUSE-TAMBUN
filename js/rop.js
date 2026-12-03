@@ -425,10 +425,10 @@
       // tabel aging + GI terakhir + riwayat PO
       var gis = Object.keys(seriesOf(r.m)).filter(function (d) { return seriesOf(r.m)[d] > 0; }).sort().reverse().slice(0, 5);
       html += '<div class="rop-panels">' +
-        '<div class="card card-pad rop-aging"><h4 class="section-title">Pergerakan per tahun (aging)</h4><div class="table-wrap"><table class="grid"><thead><tr><th>Tahun</th>' + ag.map(function (a) { return '<th class="num">' + a.y + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        '<tr><td>Jumlah issue (baris GI)</td>' + ag.map(function (a) { return '<td class="num">' + (a.n || '—') + '</td>'; }).join('') + '</tr>' +
-        '<tr><td>Qty issued</td>' + ag.map(function (a) { return '<td class="num">' + (a.q ? q0(a.q) : '—') + '</td>'; }).join('') + '</tr>' +
-        '<tr><td>Kategori</td>' + ag.map(function (a) { return '<td class="small"><span class="rop-age ' + a.cat.split(' ')[0].toLowerCase() + '">' + a.cat + '</span></td>'; }).join('') + '</tr></tbody></table></div></div>' +
+        '<div class="card card-pad rop-aging"><h4 class="section-title">Pergerakan per tahun (aging)</h4><div class="table-wrap"><table class="grid rop-aging-t"><thead><tr><th>Tahun</th>' + ag.map(function (a) { return '<th>' + a.y + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        '<tr><td>Jumlah issue (baris GI)</td>' + ag.map(function (a) { return '<td>' + (a.n || '—') + '</td>'; }).join('') + '</tr>' +
+        '<tr><td>Qty issued</td>' + ag.map(function (a) { return '<td>' + (a.q ? q0(a.q) : '—') + '</td>'; }).join('') + '</tr>' +
+        '<tr><td>Kategori</td>' + ag.map(function (a) { return '<td><span class="rop-age ' + a.cat.split(' ')[0].toLowerCase() + '">' + a.cat + '</span></td>'; }).join('') + '</tr></tbody></table></div></div>' +
         '<div class="card card-pad"><h4 class="section-title">5 tanggal pengeluaran terakhir</h4>' + (gis.length ? '<table class="grid"><thead><tr><th>#</th><th>Tanggal posting</th><th class="num">Qty</th></tr></thead><tbody>' + gis.map(function (d, i) { return '<tr><td>' + (i + 1) + '</td><td>' + fd(d) + '</td><td class="num">' + q0(seriesOf(r.m)[d]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="muted small">Belum ada pengeluaran di W204.</div>') + '</div></div>';
       var rl = (R.resList && R.resList[r.m]) || [];
       html += '<div class="card card-pad"><h4 class="section-title">Reservasi open W204 (MB25)</h4>' + (rl.length ? '<div class="table-wrap"><table class="grid"><thead><tr><th>No Reservasi / Item</th><th>Tgl Kebutuhan</th><th class="num">Qty Reservasi</th><th class="num">Sudah Diambil</th><th class="num">Qty Open</th><th>Pemohon / Penerima</th><th>Cost Center / Order</th></tr></thead><tbody>' +
