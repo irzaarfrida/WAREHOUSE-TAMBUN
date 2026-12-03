@@ -399,7 +399,6 @@
         (!isSB && r.sto ? '<div class="rop-note warn">⇄ BISA STO – tersedia W201: ' + q0(r.w201) + ' · W202: ' + q0(r.w202) + ' ' + esc(r.u) + '. Pertimbangkan STO dari ' + esc(r.stoFromR) + ' sebelum PR/PO.</div>' : '') +
         (r.notes && r.notes.length ? '<div class="rop-note">Catatan: ' + esc(r.notes.join(' · ')) + '</div>' : '') +
         ((stName === 'KRITIS' || stName === 'RE-ORDER') && r.qtyOrder > 0 && ctx.addOrder ? '<div style="margin-top:10px"><button class="btn primary" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '">+ Masukkan ke Call Order (' + q0(r.qtyOrder) + ' ' + esc(r.u) + ')</button> <button class="btn" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button></div>' : '<div style="margin-top:10px"><button class="btn sm" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button></div>') +
-        bauBox(r) +
         '</div>';
       // panel info
       var ct = r.contract;
@@ -416,7 +415,7 @@
           ['Rata2/bln basis statis', q1(r.avgS)], ['Rata2/bln basis berjalan', q1(r.avgR)], ['Basis dipakai (tertinggi)', r.basis],
           ['Std dev bulanan', q1(isSB ? r.sd : r.rSd)], ['Keluar terakhir', r.last ? fd(r.last) + ' · ' + nf0.format(r.daysSince) + ' hari' : '—'],
           ['Bulan ada keluar (24 bln)', q0(r.nMonths)], ['Stok W204 Tambun', q0(r.stock) + ' ' + esc(r.u || '')], ['Stok W201 Subang', q0(r.w201) + ' ' + esc(r.u || '')],
-          ['Stok W202 Jatibarang', q0(r.w202) + ' ' + esc(r.u || '')], ['Total stok Zona 7 (W204 + W201 + W202)', '<b>' + q0(r.stock + r.w201 + r.w202) + ' ' + esc(r.u || '') + '</b>']
+          ['Stok W202 Jatibarang', q0(r.w202) + ' ' + esc(r.u || '')], ['Opsi BAU', bauCell(r)]
         ]) + '</div>';
       // grafik
       var ag = root.ROP.aging(seriesOf(r.m), R.year, R.P.histStart);
@@ -470,19 +469,19 @@
     }
     function fmtShort(n) { return n >= 1e9 ? 'Rp ' + nf2.format(n / 1e9) + ' M' : n >= 1e6 ? 'Rp ' + nf1.format(n / 1e6) + ' jt' : rp(n); }
     function kpi(l, v, s) { return '<div class="rop-kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; }
-    function bauBox(r) {
-      if (!ctx.bauSources) return '';
-      var src = ctx.bauSources(r.m);
+    // Opsi BAU di panel Pemakaian & aging: dropdown field yang punya stok + qty + tombol ke Call Order
+    function bauCell(r) {
+      if (!ctx.bauSources) return '—';
+      var src = ctx.bauSources(r.m), u = esc(r.u || '');
+      if (!src.length) return '<span class="small muted">Tidak ada stok di field lain</span>';
       var need = r.sb ? (r.stoQty || r.procQty || 0) : (r.qtySaran || r.qtyOrder || 0);
       var cur = ctx.inBAU ? ctx.inBAU(r.m) : null;
       var curTxt = cur ? Object.keys(cur).map(function (k) { var s0 = src.filter(function (x) { return x.key === k; })[0]; return (s0 ? s0.label : k.replace(/^[FP]:/, '')) + ' ' + q0(cur[k]); }).join(', ') : '';
-      if (!src.length) return '<div class="rop-bau"><b>Opsi BAU</b> <span class="small muted">— tidak ada stok material ini di field lain.</span></div>';
-      return '<div class="rop-bau"><div class="rop-bau-h"><b>Opsi BAU (Bantuan Antar Unit)</b> <span class="small muted">· ' + src.length + ' field punya stok</span>' + (curTxt ? ' <span class="rop-st warn">Sudah di Call Order: ' + esc(curTxt) + '</span>' : '') + '</div>' +
-        '<div class="toolbar" style="gap:8px;flex-wrap:wrap"><select class="input sm" id="ropBauSrc" style="min-width:260px">' +
-        src.map(function (x) { return '<option value="' + esc(x.key) + '" data-stock="' + x.stock + '" data-label="' + esc(x.label) + '">' + esc(x.label) + ' — stok ' + q0(x.stock) + ' ' + esc(r.u || '') + '</option>'; }).join('') +
-        '</select><input class="input sm" id="ropBauQty" type="number" min="1" step="any" style="width:110px" value="' + Math.max(1, Math.min(need || 1, src[0].stock)) + '" title="Qty BAU">' +
-        '<button class="btn sm primary" id="ropBauAdd" data-m="' + esc(r.m) + '">+ BAU ke Call Order</button>' +
-        '<span class="small muted">Saran qty: ' + (need ? q0(need) + ' ' + esc(r.u || '') : '—') + '</span></div></div>';
+      return '<div class="rop-bau-cell"><select class="input sm" id="ropBauSrc">' +
+        src.map(function (x) { return '<option value="' + esc(x.key) + '" data-stock="' + x.stock + '" data-label="' + esc(x.label) + '">' + esc(x.label) + ' — stok ' + q0(x.stock) + ' ' + u + '</option>'; }).join('') +
+        '</select><div class="rop-bau-act"><input class="input sm" id="ropBauQty" type="number" min="1" step="any" value="' + Math.max(1, Math.min(need || 1, src[0].stock)) + '" title="Qty BAU">' +
+        '<button class="btn sm primary" id="ropBauAdd" data-m="' + esc(r.m) + '" title="Masukkan ke Call Order sebagai BAU">+ BAU</button></div>' +
+        (curTxt ? '<div class="small" style="color:var(--warn)">Sudah di Call Order: ' + esc(curTxt) + '</div>' : '') + '</div>';
     }
     function rkmCard(r, R) {
       var Y = R.year, u = esc(r.u || '');
