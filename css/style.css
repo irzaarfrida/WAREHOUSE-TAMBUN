@@ -988,3 +988,18 @@ body.ana-lock { overflow: hidden; }
 .rop-age { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700; background: var(--surface-2); }
 .rop-age.fast { background: var(--ok-soft); color: var(--ok); } .rop-age.moderate { background: var(--brand-soft); color: var(--brand); }
 .rop-age.slow { background: var(--warn-soft); color: var(--warn); } .rop-age.deadstock { background: var(--bad-soft); color: var(--bad); }
+
+.rop-results { padding: 4px 0; margin: -4px 0 14px; max-height: 460px; overflow: auto; }
+.rop-res { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.rop-res:last-child { border-bottom: 0; }
+.rop-res:hover, .rop-res.sel { background: var(--surface-2); }
+.rop-res .rr-d { font-weight: 600; }
+.rop-res .rr-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.rop-rkm { margin-bottom: 14px; }
+.rop-rkm-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.3fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .rop-rkm-grid { grid-template-columns: 1fr; } }
+.rop-bar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--line); }
+.rop-bar span { display: block; height: 100%; background: var(--ok); }
+.rop-bar span.over { background: var(--bad); }
+.rop-qnow td { background: var(--brand-soft); }

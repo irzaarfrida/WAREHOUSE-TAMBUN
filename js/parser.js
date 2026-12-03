@@ -455,10 +455,56 @@
   }
 
 
+
+  // ---------- RKM (Rencana Kebutuhan Material) per quartal — upload 1x setahun ----------
+  // Kolom: Kode Material, Tahun, RKM Q1..Q4 (atau Total RKM), Unit Kerja Pengusul. 1 baris = 1 usulan; boleh >1 baris per material.
+  function rkmCols(row) {
+    var h = (row || []).map(normHead);
+    var f = function (re) { for (var j = 0; j < h.length; j++) if (re.test(h[j])) return j; return -1; };
+    var q = [1, 2, 3, 4].map(function (n) {
+      var rom = ['i', 'ii', 'iii', 'iv'][n - 1];
+      return f(new RegExp('^(rkm\\s*)?(q|quartal|kuartal|tw|triwulan)\\s*(' + n + '|' + rom + ')(\\s*\\(.*\\))?$'));
+    });
+    var c = {
+      m: f(/^(kode material|material|kimap|kode kimap|material number)$/), d: f(/^(deskripsi|material description|short text|deskripsi material|nama material)$/),
+      year: f(/^(tahun|year|tahun rkm)$/), total: f(/^(total rkm|total|rkm|qty rkm|jumlah rkm|kebutuhan|total kebutuhan)$/),
+      u: f(/^(satuan|uom|unit|base unit of measure)$/), uk: f(/^(unit kerja pengusul|unit kerja|pengusul|fungsi|user)$/), q: q
+    };
+    var hasQ = q.some(function (x) { return x >= 0; });
+    var looksRkm = hasQ || h.some(function (x) { return /rkm|rencana kebutuhan/.test(x); });
+    return c.m >= 0 && (hasQ || c.total >= 0) && looksRkm ? c : null;
+  }
+  function extractRKM(rows, hr, c, defYear) {
+    var out = [];
+    for (var i = hr + 1; i < rows.length; i++) {
+      var r = rows[i] || [], m = str(r[c.m]);
+      if (!m || !/[A-Za-z0-9]{6,}/.test(m)) continue;
+      var q = c.q.map(function (j) { return j >= 0 ? num(r[j]) : 0; });
+      var tot = q.reduce(function (a, b) { return a + b; }, 0);
+      if (!tot && c.total >= 0) { tot = num(r[c.total]); }
+      if (!(tot > 0)) continue;
+      var y = c.year >= 0 ? parseInt(str(r[c.year]), 10) : NaN;
+      out.push({ m: m.toUpperCase(), d: c.d >= 0 ? str(r[c.d]) : '', year: y > 2000 ? y : defYear, q: q, total: tot, u: c.u >= 0 ? str(r[c.u]) : '', uk: c.uk >= 0 ? str(r[c.uk]) : '' });
+    }
+    if (!out.length) throw new Error('File RKM tidak berisi baris dengan qty RKM > 0.');
+    return { type: 'rkm', rows: out };
+  }
+
   function parseFile(XLSX, buf, name, lastModified) {
     var data = new Uint8Array(buf);
     var wb0 = XLSX.read(data, { type: 'array', sheetRows: 12 });
     var fb = lastModified ? new Date(lastModified).toISOString().slice(0, 10) : null;
+    for (var ki = 0; ki < wb0.SheetNames.length; ki++) {
+      var kr0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[ki]]);
+      for (var kh = 0; kh < kr0.length; kh++) {
+        var kc = rkmCols(kr0[kh]);
+        if (!kc) continue;
+        var wbk = XLSX.read(data, { type: 'array', sheets: [wb0.SheetNames[ki]], dense: true });
+        var ym = String(name || '').match(/(20\d{2})/), nowY = new Date().getFullYear();
+        var defY = ym ? +ym[1] : (new Date().getMonth() >= 9 ? nowY + 1 : nowY);
+        return { name: name, date: guessDate(name, fb), parts: [extractRKM(sheetRows(XLSX, wbk.Sheets[wb0.SheetNames[ki]]), kh, kc, defY)] };
+      }
+    }
     for (var bi = 0; bi < wb0.SheetNames.length; bi++) {
       var br0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[bi]]);
       for (var bh = 0; bh < br0.length; bh++) {

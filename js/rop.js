@@ -54,12 +54,23 @@
    */
   function compute(input, P0) {
     var P = Object.assign({}, DEFAULT_P, P0 || {});
-    var gi = input.gi || {}, stock = input.stock || {}, info = input.info || {}, sb = input.sb || {}, res = input.res || {};
+    var gi = input.gi || {}, stock = input.stock || {}, info = input.info || {}, sb = input.sb || {}, res = input.res || {}, rkmRows = input.rkm || null;
     // cut-off = tanggal pengeluaran terakhir
     var cut = null;
     Object.keys(gi).forEach(function (m) { Object.keys(gi[m]).forEach(function (d) { if (!cut || d > cut) cut = d; }); });
     if (!cut) return null;
     var Y = P.year || (+cut.slice(5, 7) >= 10 ? +cut.slice(0, 4) + 1 : +cut.slice(0, 4));
+    // RKM tahun dashboard per material (dijumlahkan) & quartal berjalan dari tanggal cut-off
+    var qNow = +cut.slice(0, 4) < Y ? 1 : Math.ceil(+cut.slice(5, 7) / 3);
+    var rkm = {};
+    (rkmRows || []).forEach(function (x) {
+      if (+x.year !== Y) return;
+      var a = rkm[x.m] || (rkm[x.m] = { total: 0, q: [0, 0, 0, 0], uk: [] });
+      var q = x.q && x.q.some(function (v) { return v > 0; }) ? x.q : [x.total / 4, x.total / 4, x.total / 4, x.total / 4];
+      for (var i = 0; i < 4; i++) a.q[i] += q[i] || 0;
+      a.total += x.total || 0;
+      if (x.uk && a.uk.indexOf(x.uk) < 0) a.uk.push(x.uk);
+    });
     // 24 periode bergulir s.d. cut-off & 24 bulan statis (Jan Y-2 .. Des Y-1)
     var roll = [];
     for (var k = 1; k <= 24; k++) roll.push([addDays(edate(cut, -(25 - k)), 1), edate(cut, -(24 - k))]);
@@ -87,6 +98,7 @@
     Object.keys(gi).forEach(function (m) { if (Object.keys(gi[m]).some(function (d) { return d >= P.histStart + '-01-01'; })) addM(m); });
     Object.keys(poList).forEach(function (m) { if (poList[m].some(function (x) { return (x.date || '') >= P.histStart + '-01-01'; })) addM(m); });
     Object.keys(sb).forEach(addM);
+    Object.keys(rkm).forEach(addM);
 
     var rutin = [], sbl = [], byM = {};
     Object.keys(mats).forEach(function (m) {
@@ -114,6 +126,13 @@
         sisa: ct && ct.sisa != null ? ct.sisa : null, sisaHari: ct && ct.ve ? daysBetween(cut, ct.ve) : null, price: price,
         pos: poList[m] || [], nPoOpen: (poList[m] || []).filter(function (x) { return x.open > 0; }).length
       };
+      // RKM vs realisasi tahun dashboard (Excel: kolom X–AB)
+      var rk = rkm[m] || null, qReal = [0, 0, 0, 0];
+      Object.keys(series).forEach(function (d) { if (+d.slice(0, 4) === Y) qReal[Math.ceil(+d.slice(5, 7) / 3) - 1] += series[d]; });
+      var ytd = qReal.reduce(function (a, b) { return a + b; }, 0);
+      r.rkm = rk ? rk.total : 0; r.rkmQ = rk ? rk.q : [0, 0, 0, 0]; r.rkmUk = rk ? rk.uk : [];
+      r.rkmToQ = r.rkmQ.slice(0, qNow).reduce(function (a, b) { return a + b; }, 0);
+      r.ytd = ytd; r.qReal = qReal; r.rkmSisa = r.rkm - ytd; r.rkmPct = r.rkm > 0 ? ytd / r.rkm : null;
       var isSB = !!sb[m];
       if (isSB) {
         var ms = sb[m];
@@ -158,6 +177,8 @@
         if (r.sisaHari != null && r.sisaHari < 0) nt.push('Kontrak sudah berakhir');
         else if (r.sisaHari != null && r.sisaHari < M * 7 / 5) nt.push('Sisa waktu kontrak < delivery time');
         if (AI > 0 && AJ != null && AJ < AI) nt.push('Sisa nilai kontrak tidak cukup untuk qty saran');
+        if (r.rkm > 0 && ytd > r.rkm) nt.push('Realisasi melebihi RKM');
+        if (rkmRows && !(r.rkm > 0) && status) nt.push('RKM tahun ' + Y + ' belum ada');
         if (!tier) nt.push('Bukan fast moving – tidak masuk notifikasi');
         if ((status === 'KRITIS' || status === 'RE-ORDER') && AO > 0) nt.push('Ada PO outstanding tapi belum cukup mencapai ROP');
       }
@@ -171,7 +192,7 @@
     sbl.sort(function (a, b) { return (ORD2[a.status] || 9) - (ORD2[b.status] || 9) || a.m.localeCompare(b.m); });
     var cnt = function (arr, s) { return arr.filter(function (x) { return x.status === s; }).length; };
     return {
-      P: P, cut: cut, year: Y, roll: roll, stat: stat, rutin: rutin, sb: sbl, byM: byM,
+      P: P, cut: cut, year: Y, qNow: qNow, hasRkm: !!rkmRows, roll: roll, stat: stat, rutin: rutin, sb: sbl, byM: byM,
       sum: {
         kritis: cnt(rutin, 'KRITIS'), reorder: cnt(rutin, 'RE-ORDER'), menunggu: cnt(rutin, 'MENUNGGU PO'), aman: cnt(rutin, 'AMAN'),
         nonFM: cnt(rutin, ''), sbPerlu: cnt(sbl, 'PERLU PENGADAAN'), sbSto: cnt(sbl, 'BISA STO'), sbMenunggu: cnt(sbl, 'MENUNGGU PO'), sbCukup: cnt(sbl, 'CUKUP'),
@@ -217,7 +238,7 @@
     function rp(n) { return n == null ? '—' : 'Rp ' + nf0.format(Math.round(n)); }
     function fd(s) { if (!s) return '—'; var p = s.split('-'); return +p[2] + ' ' + BLN[+p[1] - 1] + ' ' + p[0]; }
     var cache = { key: null, R: null };
-    var ui = { tab: 'rutin', q: '', st: 'aktif', tier: '', limit: 200, sel: null };
+    var ui = { tab: 'rutin', q: '', st: 'aktif', tier: '', limit: 200, sel: null, pq: '', pf: '' };
 
     function dataKey() { return S.idx ? [S.idx, S.ds && S.ds.oa && S.ds.oa.date].join('|') + (S.idx.builtAt || '') : ''; }
 
@@ -267,7 +288,8 @@
         resQ[m] = (resQ[m] || 0) + (x.open || 0);
         (resList[m] = resList[m] || []).push(x);
       });
-      var R = compute({ gi: gi, stock: stock, info: info, pos: pos, contract: contract, sb: master.sb || {}, res: resQ }, P);
+      var rkmIn = ds.rkm && ds.rkm.rows ? ds.rkm.rows.map(function (x) { return Object.assign({}, x, { m: nk(x.m) }); }) : null;
+      var R = compute({ gi: gi, stock: stock, info: info, pos: pos, contract: contract, sb: master.sb || {}, res: resQ, rkm: rkmIn }, P);
       R.resList = resList;
       cache = { idx: S.idx, R: R };
       return R;
@@ -276,7 +298,7 @@
     var STC = { 'KRITIS': 'bad', 'RE-ORDER': 'warn', 'MENUNGGU PO': 'info', 'AMAN': 'ok', 'STOK BERSAMA': 'sb', 'PERLU PENGADAAN': 'bad', 'BISA STO': 'warn', 'CUKUP': 'ok', 'TIDAK DIPAKAI': '' };
     function badge(s) { return s ? '<span class="rop-st ' + (STC[s] || '') + '">' + esc(s) + '</span>' : '<span class="small muted">non-FM</span>'; }
     function dateLine(R) {
-      var sd = S.ds.stock && S.ds.stock.date, od = S.ds.oa && S.ds.oa.date, rd = S.ds.mb25 && S.ds.mb25.date;
+      var sd = (S.idx && S.idx.homeDate) || (S.ds.stock && S.ds.stock.plants && S.ds.stock.plants[DEFAULT_P.home] && S.ds.stock.plants[DEFAULT_P.home].date) || (S.ds.stock && S.ds.stock.date), od = S.ds.oa && S.ds.oa.date, rd = S.ds.mb25 && S.ds.mb25.date;
       return 'Cut-off transaksi (MB51 terakhir): <b>' + fd(R.cut) + '</b> · Stok W204 per: <b>' + fd(sd) + '</b> · PO/ME3M per: <b>' + fd(od) + '</b> · Reservasi MB25 per: <b>' + (rd ? fd(rd) : 'belum ada (dianggap 0)') + '</b> · Tahun dashboard <b>' + R.year + '</b>';
     }
     function emptyMsg() {
@@ -325,11 +347,11 @@
             return r.status === ui.st;
           });
         html += '<div class="small muted" style="margin:6px 0">' + rows.length + ' material · urutan: Kritis, Re-order, Menunggu PO, Aman · klik baris untuk Cek Material</div>' +
-          '<div class="table-wrap"><table class="grid rop-table"><thead><tr><th>Status</th><th>Kode Material</th><th>Deskripsi</th><th>Sat</th><th>Tier FM</th><th class="num">Stok Aktual</th><th class="num">Reservasi Open</th><th class="num">Stok Tersedia</th><th class="num">PO Outst.</th><th class="num">Tersedia + PO</th><th class="num">Safety Stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th>Basis</th><th class="num">Qty To Be Order</th><th class="num">Est. Nilai (Rp)</th><th>Opsi STO</th><th class="num">W201</th><th class="num">W202</th><th>No OA</th><th>Supplier</th><th class="num">DT (HK)</th><th class="num">Sisa Nilai Kontrak</th><th></th></tr></thead><tbody>' +
+          '<div class="table-wrap"><table class="grid rop-table"><thead><tr><th>Status</th><th>Kode Material</th><th>Deskripsi</th><th>Sat</th><th>Tier FM</th><th class="num">Stok Aktual</th><th class="num">Reservasi Open</th><th class="num">Stok Tersedia</th><th class="num">PO Outst.</th><th class="num">Tersedia + PO</th><th class="num">Safety Stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th>Basis</th><th class="num">Qty To Be Order</th><th class="num">Est. Nilai (Rp)</th><th>Opsi STO</th><th class="num">W201</th><th class="num">W202</th><th class="num">Sisa RKM ' + R.year + '</th><th>No OA</th><th>Supplier</th><th class="num">DT (HK)</th><th class="num">Sisa Nilai Kontrak</th><th></th></tr></thead><tbody>' +
           rows.slice(0, ui.limit).map(function (r) {
             var inCart = ctx.inCart && ctx.inCart(r.m);
             var canOrder = (r.status === 'KRITIS' || r.status === 'RE-ORDER') && r.qtyOrder > 0;
-            return '<tr data-rop-m="' + esc(r.m) + '" class="click"><td>' + badge(r.rStatus || r.status) + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.u) + '</td><td>' + esc(r.tier || '—') + '</td><td class="num">' + q0(r.stock) + '</td><td class="num">' + (r.res ? q0(r.res) : '—') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.availPO) + '</td><td class="num">' + nf2.format(r.rSs) + '</td><td class="num"><b>' + q0(r.rRop) + '</b></td><td class="num">' + q0(r.rMax) + '</td><td class="small">' + r.basis + '</td><td class="num"><b>' + (r.qtyOrder ? q0(r.qtyOrder) : '—') + '</b></td><td class="num">' + (r.valOrder ? nf0.format(Math.round(r.valOrder)) : '—') + '</td><td>' + (r.sto ? '<span class="rop-st warn">BISA STO ' + esc(r.stoFromR) + '</span>' : '') + '</td><td class="num">' + (r.w201 ? q0(r.w201) : '—') + '</td><td class="num">' + (r.w202 ? q0(r.w202) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td class="small">' + esc(r.vendor || '—') + '</td><td class="num">' + r.rDt + '</td><td class="num">' + (r.sisa != null ? nf0.format(Math.round(r.sisa)) : '—') + '</td><td>' +
+            return '<tr data-rop-m="' + esc(r.m) + '" class="click"><td>' + badge(r.rStatus || r.status) + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.u) + '</td><td>' + esc(r.tier || '—') + '</td><td class="num">' + q0(r.stock) + '</td><td class="num">' + (r.res ? q0(r.res) : '—') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.availPO) + '</td><td class="num">' + nf2.format(r.rSs) + '</td><td class="num"><b>' + q0(r.rRop) + '</b></td><td class="num">' + q0(r.rMax) + '</td><td class="small">' + r.basis + '</td><td class="num"><b>' + (r.qtyOrder ? q0(r.qtyOrder) : '—') + '</b></td><td class="num">' + (r.valOrder ? nf0.format(Math.round(r.valOrder)) : '—') + '</td><td>' + (r.sto ? '<span class="rop-st warn">BISA STO ' + esc(r.stoFromR) + '</span>' : '') + '</td><td class="num">' + (r.w201 ? q0(r.w201) : '—') + '</td><td class="num">' + (r.w202 ? q0(r.w202) : '—') + '</td><td class="num">' + (r.rkm > 0 ? q0(r.rkmSisa) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td class="small">' + esc(r.vendor || '—') + '</td><td class="num">' + r.rDt + '</td><td class="num">' + (r.sisa != null ? nf0.format(Math.round(r.sisa)) : '—') + '</td><td>' +
               (canOrder && ctx.addOrder ? '<button class="btn sm' + (inCart ? '' : ' primary') + '" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '" title="Masukkan ke Call Order (RO) dengan qty to be order">' + (inCart ? '✓ Call Order' : '+ Call Order') + '</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }
@@ -357,9 +379,7 @@
       if (m) ui.sel = m;
       if (!ui.sel) ui.sel = (R.rutin[0] && R.rutin[0].m) || null;
       var r = ui.sel ? R.byM[ui.sel] : null;
-      var opts = R.rutin.concat(R.sb).map(function (x) { return '<option value="' + esc(x.m) + '">' + esc(x.d) + '</option>'; }).join('');
-      var html = '<div class="card card-pad rop-pick"><label class="small muted">KODE MATERIAL</label><div class="toolbar"><input class="input" id="ropPick" list="ropList" placeholder="Ketik kode KIMAP atau deskripsi…" value="' + esc(ui.sel || '') + '" style="flex:1;min-width:220px;font-family:var(--mono, monospace)"><datalist id="ropList">' + opts + '</datalist><button class="btn primary" id="ropGo">Tampilkan</button></div>' +
-        '<div class="small muted" style="margin-top:6px">' + dateLine(R) + '</div></div>';
+      var html = pickerHtml(R) + '<div id="ropRes"></div>';
       if (!r) { view.innerHTML = html + '<div class="card empty"><h3>Material tidak ditemukan</h3><p>Material belum pernah keluar / di-PO di W204 sejak ' + R.P.histStart + ' dan tidak ada stoknya.</p></div>'; bindCek(view); return; }
       var isSB = !!r.sb;
       var stName = isSB ? r.status : r.rStatus;
@@ -382,6 +402,7 @@
         '</div>';
       // panel info
       var ct = r.contract;
+      html += rkmCard(r, R);
       html += '<div class="rop-panels">' +
         panel('Kontrak &amp; PO', [
           ['Supplier', esc(r.vendor || '—')], ['No OA', r.oa ? '<a href="#/kontrak/' + esc(r.oa) + '" class="mono">' + esc(r.oa) + '</a>' : '—'],
@@ -447,6 +468,24 @@
     }
     function fmtShort(n) { return n >= 1e9 ? 'Rp ' + nf2.format(n / 1e9) + ' M' : n >= 1e6 ? 'Rp ' + nf1.format(n / 1e6) + ' jt' : rp(n); }
     function kpi(l, v, s) { return '<div class="rop-kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; }
+    function rkmCard(r, R) {
+      var Y = R.year, u = esc(r.u || '');
+      var head = '<div class="card card-pad rop-rkm"><h4 class="section-title">Kebutuhan RKM ' + Y + ' vs realisasi</h4>';
+      if (!R.hasRkm) return head + '<div class="muted small">Data RKM belum diupload — upload file RKM ' + Y + ' di menu <a href="#/data">Data SAP</a> (1x setahun).</div></div>';
+      if (!(r.rkm > 0)) return head + '<div class="muted small">Material ini tidak ada di RKM ' + Y + '.' + (r.ytd > 0 ? ' Sudah keluar ' + q0(r.ytd) + ' ' + u + ' di ' + Y + ' tanpa RKM.' : '') + '</div></div>';
+      var pct = r.rkmPct != null ? Math.round(r.rkmPct * 100) : 0;
+      var kv = [['RKM tahun ' + Y, q0(r.rkm) + ' ' + u], ['RKM s.d. Q' + R.qNow + ' (quartal berjalan)', q0(r.rkmToQ) + ' ' + u], ['Sudah keluar ' + Y + ' (YTD)', q0(r.ytd) + ' ' + u],
+        ['Sisa RKM belum diambil', q0(r.rkmSisa) + ' ' + u], ['Realisasi vs RKM', pct + '%'], ['Reservasi open', q0(r.res) + ' ' + u], ['Stok aktual W204', q0(r.stock) + ' ' + u],
+        ['Unit kerja pengusul', esc(r.rkmUk.join(', ') || '—')]];
+      var rows = [0, 1, 2, 3].map(function (i) {
+        var rk = r.rkmQ[i], re = r.qReal[i];
+        return '<tr' + (i + 1 === R.qNow ? ' class="rop-qnow"' : '') + '><td>Q' + (i + 1) + ' ' + Y + (i + 1 === R.qNow ? ' <span class="small muted">(berjalan)</span>' : '') + '</td><td class="num">' + q0(rk) + '</td><td class="num">' + q0(re) + '</td><td class="num">' + q0(rk - re) + '</td><td class="num">' + (rk > 0 ? Math.round(re / rk * 100) + '%' : '—') + '</td></tr>';
+      }).join('');
+      return head + '<div class="rop-rkm-grid"><table class="rop-kv">' + kv.map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td></tr>'; }).join('') + '</table>' +
+        '<div><div class="rop-bar"><span style="width:' + Math.min(100, pct) + '%" class="' + (pct > 100 ? 'over' : '') + '"></span></div><div class="small muted" style="margin:4px 0 10px">Realisasi ' + q0(r.ytd) + ' dari RKM ' + q0(r.rkm) + ' ' + u + ' (' + pct + '%)</div>' +
+        '<table class="grid"><thead><tr><th>Quartal</th><th class="num">RKM</th><th class="num">Realisasi</th><th class="num">Sisa</th><th class="num">% Realisasi</th></tr></thead><tbody>' + rows +
+        '<tr><td><b>Total</b></td><td class="num"><b>' + q0(r.rkm) + '</b></td><td class="num"><b>' + q0(r.ytd) + '</b></td><td class="num"><b>' + q0(r.rkmSisa) + '</b></td><td class="num"><b>' + pct + '%</b></td></tr></tbody></table></div></div></div>';
+    }
     function panel(t, rows) { return '<div class="card card-pad"><h4 class="section-title">' + t + '</h4><table class="rop-kv">' + rows.map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td></tr>'; }).join('') + '</table></div>'; }
     function chartCard(t, svg) { return '<div class="card card-pad"><h4 class="section-title">' + t + '</h4>' + svg + '</div>'; }
 
@@ -495,11 +534,66 @@
       view.querySelectorAll('[data-rop-order]').forEach(function (b) { b.addEventListener('click', function (e) { e.stopPropagation(); ctx.addOrder(b.getAttribute('data-rop-order'), +b.getAttribute('data-qty')); again(view); }); });
       view.querySelectorAll('tr[data-rop-m]').forEach(function (tr) { tr.addEventListener('click', function () { location.hash = '#/rop-cek/' + encodeURIComponent(tr.getAttribute('data-rop-m')); }); });
     }
+    // ---- pencarian material (gaya Cari Material) ----
+    var SEARCH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
+    var PF = [['KRITIS', 'Kritis'], ['RE-ORDER', 'Re-order'], ['MENUNGGU PO', 'Menunggu PO'], ['AMAN', 'Aman'], ['SB', 'Stok bersama Zona 7'], ['STO', 'Bisa STO']];
+    function pickerHtml(R) {
+      return '<div class="search-hero">' +
+        '<div class="searchbox">' + SEARCH_SVG + '<input id="ropPick" autocomplete="off" spellcheck="false" placeholder="Cari KIMAP atau deskripsi — contoh: gauge 4-1/2" value="' + esc(ui.pq || '') + '"><span class="kbd">/</span></div>' +
+        '<div class="chips">' + PF.map(function (f) { return '<span class="chip-toggle' + (ui.pf === f[0] ? ' on' : '') + '" data-rop-pf="' + f[0] + '">' + f[1] + '</span>'; }).join('') +
+        '<span class="spacer"></span><span class="result-meta" id="ropMeta"></span></div>' +
+        '<div class="small muted" style="margin-top:8px">' + dateLine(R) + '</div></div>';
+    }
+    function pickList(R) {
+      var toks = String(ui.pq || '').toLowerCase().split(/\s+/).filter(Boolean);
+      var all = R.rutin.concat(R.sb);
+      return all.filter(function (x) {
+        var st = x.sb ? x.status : x.rStatus;
+        if (ui.pf === 'SB' && !x.sb) return false;
+        if (ui.pf === 'STO' && !(x.sb ? x.status === 'BISA STO' : x.sto)) return false;
+        if (ui.pf && ui.pf !== 'SB' && ui.pf !== 'STO' && (x.sb || st !== ui.pf)) return false;
+        if (!toks.length) return true;
+        var hay = (x.m + ' ' + (x.d || '')).toLowerCase();
+        return toks.every(function (t) { return hay.indexOf(t) >= 0; });
+      });
+    }
+    function renderPick(view) {
+      var R = build(), box = view.querySelector('#ropRes'), meta = view.querySelector('#ropMeta');
+      if (!box) return;
+      var active = !!(String(ui.pq || '').trim() || ui.pf);
+      var list = active ? pickList(R) : [];
+      if (meta) meta.innerHTML = active ? '<b>' + nf0.format(list.length) + '</b> material' : '<b>' + nf0.format(R.rutin.length + R.sb.length) + '</b> material ROP · ketik untuk mencari';
+      if (!active) { box.innerHTML = ''; return; }
+      box.innerHTML = '<div class="card rop-results">' + (list.length ? list.slice(0, 60).map(function (x) {
+        var st = x.sb ? x.status : x.rStatus;
+        return '<div class="rop-res' + (x.m === ui.sel ? ' sel' : '') + '" data-rop-pick="' + esc(x.m) + '"><div class="rr-main"><span class="mono small muted">' + esc(x.m) + '</span><div class="rr-d">' + esc(x.d) + '</div></div>' +
+          '<div class="rr-meta">' + (x.sb ? '<span class="rop-st sb">STOK BERSAMA</span>' : '') + badge(st) +
+          '<span class="small muted">Tersedia <b>' + q0(x.avail) + '</b> · ROP <b>' + q0(x.sb ? x.rop : x.rRop) + '</b> ' + esc(x.u || '') + '</span></div></div>';
+      }).join('') + (list.length > 60 ? '<div class="small muted" style="padding:10px 14px">Menampilkan 60 dari ' + nf0.format(list.length) + ' — perjelas kata kunci.</div>' : '')
+        : '<div class="muted" style="padding:16px">Tidak ada material yang cocok.</div>') + '</div>';
+      box.querySelectorAll('[data-rop-pick]').forEach(function (el) {
+        el.addEventListener('click', function () { ui.pq = ''; ui.pf = ''; location.hash = '#/rop-cek/' + encodeURIComponent(el.getAttribute('data-rop-pick')); });
+      });
+    }
     function bindCek(view) {
-      var inp = view.querySelector('#ropPick'), go = view.querySelector('#ropGo');
-      var open = function () { var v = (inp.value || '').trim(); if (!v) return; var R = build(); if (!R.byM[v]) { var lv = v.toLowerCase(); var hit = R.rutin.concat(R.sb).filter(function (x) { return x.m.toLowerCase() === lv || (x.d || '').toLowerCase().indexOf(lv) >= 0; })[0]; if (hit) v = hit.m; } location.hash = '#/rop-cek/' + encodeURIComponent(v); };
-      if (go) go.addEventListener('click', open);
-      if (inp) { inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') open(); }); inp.addEventListener('change', function () { if (build().byM[inp.value.trim()]) open(); }); }
+      var inp = view.querySelector('#ropPick');
+      var rerender = debounce(function () { renderPick(view); }, 120);
+      if (inp) {
+        inp.addEventListener('input', function () { ui.pq = inp.value; rerender(); });
+        inp.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { var first = pickList(build())[0]; if (first) { ui.pq = ''; ui.pf = ''; location.hash = '#/rop-cek/' + encodeURIComponent(first.m); } }
+          if (e.key === 'Escape') { ui.pq = ''; inp.value = ''; renderPick(view); }
+        });
+        if (!('ontouchstart' in window) && (ui.pq || !ui.sel)) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      }
+      view.querySelectorAll('[data-rop-pf]').forEach(function (c) {
+        c.addEventListener('click', function () {
+          var k = c.getAttribute('data-rop-pf'); ui.pf = ui.pf === k ? '' : k;
+          view.querySelectorAll('[data-rop-pf]').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-rop-pf') === ui.pf); });
+          renderPick(view);
+        });
+      });
+      renderPick(view);
       view.querySelectorAll('[data-rop-order]').forEach(function (b) { b.addEventListener('click', function () { ctx.addOrder(b.getAttribute('data-rop-order'), +b.getAttribute('data-qty')); }); });
     }
     function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
