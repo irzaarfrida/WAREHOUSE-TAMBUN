@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261202f'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261203c'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -317,6 +317,8 @@
     data: ['Data SAP', 'Versi data yang dipakai website · Owner dapat upload/update langsung di sini'],
     pengaturan: ['Pengaturan', 'Akun, pengguna, koneksi GitHub, Field & kode plant'],
     riwayat: ['Riwayat Order ke MIM', 'Semua Call Order yang sudah di-export, lengkap dengan tanggal & status'],
+    rop: ['Notifikasi Re-Order Point W204', 'Material rutin & stok bersama Zona 7 — Kritis, Re-order, Menunggu PO, opsi STO'],
+    'rop-cek': ['Cek Material ROP', 'Pilih material → safety stock, ROP/Min, Max, kontrak, PO & aging'],
     tko: ['TKO & Referensi Warehouse', 'Tata Kerja, Pedoman & SOP — preview langsung atau download PDF'],
     pass: ['Pass Keluar Barang', 'Material keluar dari gudang — approval Owner / Co-Owner, lalu PDF Pass Keluar'],
     terima: ['Penerimaan Material', 'Material masuk — BASTB, SPB, LHPB & Form Denda Keterlambatan (TKO B7-084 Lampiran 3–7) dalam satu form'],
@@ -351,6 +353,8 @@
     else if (r.name === 'pengaturan') renderSettings();
     else if (r.name === 'riwayat') renderOrders();
     else if (r.name === 'tko') renderDocs();
+    else if (r.name === 'rop') ropMod().renderNotif(view);
+    else if (r.name === 'rop-cek') ropMod().renderCek(view, r.arg || null);
     else if (r.name === 'pass') passMod().render();
     else if (r.name === 'terima') recvMod().renderForm();
     else if (r.name === 'terima-riwayat') recvMod().renderHistory();
@@ -360,6 +364,7 @@
     else if (r.name === 'angber-riwayat') fleet().renderHistory();
     updateCartUI();
     renderSide();
+    refreshRopNav();
   }
 
   // Sidebar dibuat ringkas: hanya peringatan publikasi & akun. Status data ada di halaman Data SAP.
@@ -376,6 +381,7 @@
     k(nPlants, 'Stok MB52', nPlants ? (homeDate ? fmtDate(homeDate) : '—') : '—', nPlants ? nPlants + ' plant' : 'belum ada data');
     k(ds.oa, 'Kontrak ME3M', ds.oa ? fmtDate(ds.oa.date) : '—', ds.oa ? 'tanggal data' : 'belum ada data');
     k(ds.z7, 'Kontrak Zona 7', ds.z7 ? fmtDate(ds.z7.date) : '—', ds.z7 ? ds.z7.rows.length + ' kontrak · nilai & masa berlaku' : 'belum ada data');
+    k(ds.mb25, 'Reservasi MB25', ds.mb25 ? fmtDate(ds.mb25.date) : '—', ds.mb25 ? ds.mb25.rows.length + ' item reservasi open' : 'belum ada data');
     k(ds.zen, 'ZEN Tools', ds.zen ? fmtDate(ds.zen.date) : '—', ds.zen ? ds.zen.rows.length + ' kontrak · monitoring kontrak' : 'belum ada data');
     k(ds.mb51, 'Pemakaian MB51', ds.mb51 ? 's/d ' + fmtDate(ds.mb51.max) : '—', hp.length ? 'Home: Field ' + homeName() + ' (' + hp.join('/') + ')' : '');
     var fs = canFleet() || isLihat() ? fleet().stats() : null;
@@ -1342,8 +1348,8 @@
   }
 
   // ================= Halaman: Data =================
-  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME3M', mb51: 'Pemakaian — MB51', z7: 'Monitoring Kontrak — Zona 7', zen: 'Monitoring Kontrak — ZEN Tools' };
-  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME3M', mb51: 'pemakaian MB51', z7: 'kontrak Zona 7', zen: 'kontrak ZEN Tools' };
+  var TYPE_LABEL = { stock: 'Stok — MB52 / ZMB52', oa: 'Kontrak — ME3M', mb51: 'Pemakaian — MB51', mb25: 'Reservasi — MB25', z7: 'Monitoring Kontrak — Zona 7', zen: 'Monitoring Kontrak — ZEN Tools' };
+  var TYPE_SHORT = { stock: 'stok', oa: 'kontrak ME3M', mb51: 'pemakaian MB51', mb25: 'reservasi MB25', z7: 'kontrak Zona 7', zen: 'kontrak ZEN Tools' };
   // Owner Utama & Co-Owner boleh mengubah data; hanya Owner Utama yang mengatur token & pengguna
   function isOwner() { return !!(S.user && Vault.isEditor(S.user.role)); }
   function isMainOwner() { return !!(S.user && S.user.role === 'owner'); }
@@ -1411,6 +1417,28 @@
       plantLabel: function (pl) { var f = S.idx && S.idx.fieldOfPlant(pl); return f ? fieldLabel(f) : ''; }
     });
     return Ana;
+  }
+  var Rop = null;
+  function ropMod() {
+    if (!Rop) Rop = window.RopModule({
+      S: S, esc: esc,
+      inCart: function (m) { var it = S.cart.items[m]; return !!(it && it.ro && it.ro.on); },
+      addOrder: function (m, qty) {
+        if (!S.idx || !S.idx.mats.has(m)) { toast('Material ' + m + ' belum ada di data SAP website', true); return; }
+        setRO(m, true); var it = item(m, true); it.ro.qty = qty; saveCart();
+        toast('Masuk Call Order (RO): ' + m + ' · qty ' + qty);
+      }
+    });
+    return Rop;
+  }
+  function refreshRopNav() {
+    var b = document.getElementById('navRop');
+    if (!b) return;
+    var s = null;
+    try { s = S.idx && canWarehouse() ? ropMod().summary() : null; } catch (e) { s = null; }
+    var n = s ? s.kritis + s.reorder : 0;
+    b.textContent = n; b.classList.toggle('hidden', !n);
+    b.title = s ? s.kritis + ' kritis · ' + s.reorder + ' re-order' : '';
   }
   var Pass = null;
   function passMod() {
@@ -1554,6 +1582,7 @@
       var det = type === 'stock' ? info.plants + ' plant · ' + nf0.format(info.rows || 0) + ' baris'
         : type === 'oa' ? nf0.format(info.rows || 0) + ' item kontrak'
           : type === 'z7' ? nf0.format(info.rows || 0) + ' kontrak · ' + nf0.format(info.items || 0) + ' item material'
+            : type === 'mb25' ? nf0.format(info.rows || 0) + ' item reservasi open · ' + nf0.format(info.materials || 0) + ' material'
             : type === 'zen' ? nf0.format(info.rows || 0) + ' kontrak · ' + nf0.format(info.active || 0) + ' berstatus Aktif'
           : nf0.format(info.materials || 0) + ' material · ' + fmtDate(info.min) + ' – ' + fmtDate(info.max);
       var unpub = S.pending && S.pending.files[Vault.snapPath(v.id)];
@@ -1574,7 +1603,7 @@
     var owner = isOwner();
     view.innerHTML = pendingBanner() + statusCard() + (owner ? remindersCard() : '') +
       (owner
-        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update data SAP</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, List Kontrak Zona 7, ZEN Tools). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
+        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update data SAP</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, MB25, List Kontrak Zona 7, ZEN Tools). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
         : '<div class="card card-pad muted">Hanya <b>Owner</b> yang dapat meng-upload data SAP. Di bawah ini versi data yang sedang dipakai website.</div>') +
       (S.lastLog ? '<div class="log" style="margin-top:14px">' + esc(S.lastLog) + '</div>' : '') +
       '<div class="ds-grid" style="margin-top:18px">' + Vault.TYPES.map(versionsCard).join('') + '</div>' +
@@ -1655,7 +1684,8 @@
     var prevEnd = isoLocal(new Date(now.getFullYear(), now.getMonth(), 0));
     var prevName = BULAN[new Date(now.getFullYear(), now.getMonth() - 1, 1).getMonth()];
     function last(t) { return (S.man.versions[t] || [])[0] || null; }
-    var st = last('stock'), mb = last('mb51'), oa = last('oa'), z7 = last('z7'), zen = last('zen');
+    var st = last('stock'), mb = last('mb51'), oa = last('oa'), z7 = last('z7'), zen = last('zen'), mb25 = last('mb25');
+    var weekAgo = new Date(now.getTime() - 7 * 864e5).toISOString().slice(0, 10);
     var mbMax = mb && mb.info && mb.info.max;
     return [
       { type: 'stock', tc: 'ZMB52', ok: !!(st && st.date >= today),
@@ -1664,6 +1694,8 @@
         msg: mbMax && mbMax >= prevEnd ? 'Pemakaian s/d ' + fmtDate(mbMax) + ' sudah lengkap' : 'Pemakaian bulan ' + prevName + ' belum ditarik' + (mbMax ? ' (data s/d ' + fmtDate(mbMax) + ')' : '') },
       { type: 'oa', tc: 'ME3M', ok: !!(oa && oa.date >= monthStart),
         msg: oa && oa.date >= monthStart ? 'Kontrak bulan ' + BULAN[now.getMonth()] + ' sudah ditarik' : 'Kontrak bulan ' + BULAN[now.getMonth()] + ' belum ditarik' + (oa ? ' (terakhir ' + fmtDate(oa.date) + ')' : '') },
+      { type: 'mb25', tc: 'MB25', ok: !!(mb25 && mb25.date >= weekAgo),
+        msg: mb25 && mb25.date >= weekAgo ? 'Reservasi minggu ini sudah ditarik (' + fmtDate(mb25.date) + ')' : 'Reservasi minggu ini belum ditarik' + (mb25 ? ' (terakhir ' + fmtDate(mb25.date) + ')' : '') },
       { type: 'z7', tc: 'KONTRAK Z7', ok: !!z7,
         msg: z7 ? 'Data ' + fmtDate(z7.date) + ' — update lagi bila ada kontrak baru' : 'List Kontrak Zona 7 belum diupload' },
       { type: 'zen', tc: 'ZEN TOOLS', ok: !!(zen && zen.date >= monthStart),
@@ -1700,7 +1732,7 @@
     }
     var guide = !owner ? '' :
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Panduan tarik data SAP</h4>' +
-      '<p class="small muted" style="margin-top:0">Tarik 3 file SAP + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
+      '<p class="small muted" style="margin-top:0">Tarik file SAP (ZMB52, ZMB51, ME3M, MB25) + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
       '<div class="guide-grid">' +
       card({ rem: R.stock, tc: 'ZMB52', title: 'Stok semua Field', freq: 'Setiap hari', freqCls: 'ok', file: tag + '_ZMB52',
         img: 'assets/tutorial/sap-zmb52.png',
@@ -1714,6 +1746,11 @@
       card({ rem: R.oa, tc: 'ME3M', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3M',
         img: 'assets/tutorial/sap-me3m.jpg',
         steps: ['Masukkan T-Code <b class="mono">ME3M</b>.', 'Plant: klik tanda panah (Multiple Selection) lalu pilih <b class="mono">W201</b>, <b class="mono">W202</b>, <b class="mono">W204</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Delivery Date: mulai <b class="mono">01.01.2021</b> hingga akhir tahun berjalan — contoh <b class="mono">01.01.2021</b> s/d <b class="mono">31.12.' + (new Date().getFullYear() + 1) + '</b>.', 'Execute → export ke Excel.'] }) +
+      card({ rem: R.mb25, tc: 'MB25', title: 'Reservasi ' + homeName(), freq: 'Setiap minggu', freqCls: 'ro', file: tag + '_MB25',
+        steps: ['Masukkan T-Code <b class="mono">MB25</b>.', 'Plant: <b class="mono">W204</b>.', 'Item status: centang <b>hanya item open</b> (belum selesai diambil). Item yang dihapus / final issue otomatis diabaikan.',
+          'Layout ALV memuat kolom <b>Reservation</b>, <b>Item</b>, <b>Material</b>, <b>Requirement Date</b>, <b>Requirement Quantity</b>, <b>Quantity Withdrawn</b>, <b>Base Unit of Measure</b> (opsional: Goods Recipient, Cost Center, Order).',
+          'Execute → export ke Excel.'],
+        extra: '<div class="small muted" style="margin-top:8px">Dipakai di Re-Order Point: <b>stok tersedia ' + homeName() + ' = stok aktual − reservasi open</b> (Requirement Quantity − Quantity Withdrawn).</div>' }) +
       card({ rem: R.z7, tc: 'KONTRAK Z7', title: 'Monitoring Kontrak Zona 7', freq: 'Saat ada kontrak baru', freqCls: 'ro', file: tag + '_KONTRAK_Z7',
         steps: ['Minta file <b>List Kontrak Zona 7</b> terbaru ke PIC Zona 7 (<b>Pengawas SCM</b>): <b>Mba Elmi</b> — WhatsApp <a href="https://wa.me/6289525089846" target="_blank" rel="noopener">+62 895-2508-9846</a>.',
           'Pastikan file berisi sheet rekap kontrak (kolom <b>NO OA</b>, <b>NILAI KONTRAK</b>, <b>REALISASI</b>, <b>SISA NILAI KONTRAK</b>, <b>JANGKA WAKTU</b>, <b>AMANDEMEN</b>) dan sheet per nomor OA (Kimap, Short Text, UOM, Nett Price).',
@@ -1975,7 +2012,7 @@
         log.push('✓ ' + p.name + ' (tanggal data ' + p.date + ')\n   ' + notes.join('\n   '));
         p.parts.forEach(function (pt) {
           if (pt.changed === false) { log.push('   ↳ tidak ada perubahan stok → tidak dibuat versi baru'); return; }
-          var t = pt.type === 'me3n' ? 'oa' : pt.type === 'mb52' ? 'stock' : pt.type === 'z7' ? 'z7' : pt.type === 'zen' ? 'zen' : 'mb51';
+          var t = pt.type === 'me3n' ? 'oa' : pt.type === 'mb52' ? 'stock' : pt.type === 'z7' ? 'z7' : pt.type === 'zen' ? 'zen' : pt.type === 'mb25' ? 'mb25' : 'mb51';
           var x = touched[t] || (touched[t] = { date: p.date, files: [] });
           if (p.date > x.date) x.date = p.date;
           if (x.files.indexOf(p.name) < 0) x.files.push(p.name);
@@ -2272,7 +2309,7 @@
     return data;
   }
   async function loadData() {
-    var ds = { stock: null, oa: null, mb51: null, z7: null, zen: null };
+    var ds = { stock: null, oa: null, mb51: null, mb25: null, z7: null, zen: null };
     for (var i = 0; i < Vault.TYPES.length; i++) {
       var type = Vault.TYPES[i], v = Vault.activeVersion(S.man, type);
       if (!v) continue;
@@ -2458,7 +2495,7 @@
   async function startApp() {
     await unlockShared();
     if (canWarehouse()) await loadData();
-    else { S.ds = { stock: null, oa: null, mb51: null, z7: null, zen: null }; S.idx = null; }
+    else { S.ds = { stock: null, oa: null, mb51: null, mb25: null, z7: null, zen: null }; S.idx = null; }
     loading(false);
     render();
     if (canFleet() || isLihat()) fleet().preload().then(function () { if (S.user) renderSide(); });

@@ -30,7 +30,8 @@
         uom: ['order unit'], price: ['net price'], tgtHdr: ['target val. (header)', 'target value (header)'],
         cur: ['currency'], rel: ['released value'], open: ['open value'], openQty: ['open target quantity'],
         tgtQty: ['target quantity'], pg: ['purchasing group'], docDate: ['document date'],
-        vendor: ['vendor/supplying plant', 'vendor', 'supplier'], totalOpen: ['total open value'], plant: ['plant']
+        vendor: ['vendor/supplying plant', 'vendor', 'supplier'], totalOpen: ['total open value'], plant: ['plant'],
+        oqty: ['order quantity'], std: ['still to be delivered (qty)'], del: ['deletion indicator'], dtype: ['purchasing doc. type', 'purchasing document type']
       }
     },
     mb52: {
@@ -199,7 +200,24 @@
       }
       out.push(row);
     }
-    return { type: 'me3n', rows: out, notes: notes };
+    // Daftar PO (untuk PO outstanding & riwayat PO di Re-Order Point): baris PO 43/45xxxxxxxx, tanpa deletion indicator & PO STO
+    var pos = [];
+    if (c.std != null) {
+      for (var k = hr + 1; k < rows.length; k++) {
+        var q = rows[k];
+        if (!q) continue;
+        var pn = str(q[c.po]), mm = str(q[c.material]);
+        if (!pn || !mm || !/^4[35]/.test(pn)) continue;
+        if (c.del != null && str(q[c.del])) continue;
+        var dt = c.dtype != null ? str(q[c.dtype]).toUpperCase() : '';
+        if (/UB|STO/.test(dt)) continue;
+        var vv = vendorSplit(q[c.vendor]);
+        pos.push({ po: pn, item: str(q[c.item]), m: mm, d: str(q[c.desc]), u: str(q[c.uom]), date: xlDate(q[c.docDate]),
+          qty: c.oqty != null ? num(q[c.oqty]) : null, open: num(q[c.std]), price: num(q[c.price]), vendor: vv.name,
+          oa: oaCol >= 0 ? str(q[oaCol]) : '', plant: c.plant != null ? str(q[c.plant]) : '', pg: str(q[c.pg]) });
+      }
+    }
+    return { type: 'me3n', rows: out, notes: notes, pos: pos };
   }
 
   function extractMB51(rows, hr, c) {
@@ -351,6 +369,40 @@
   }
 
 
+  // ---------- MB25 — daftar reservasi (material yang sudah dipesan / dialokasikan) ----------
+  function mb25Cols(row) {
+    var h = (row || []).map(normHead);
+    var f = function (re) { for (var j = 0; j < h.length; j++) if (re.test(h[j])) return j; return -1; };
+    var c = {
+      res: f(/^(reservation|reservasi|no\.? reservasi|reservation number|reserv\. no\.?)$/), item: f(/^(item|item no\.?|reservation item)$/),
+      m: f(/^(material|kode material)$/), d: f(/^(material description|material short text|short text|deskripsi)$/),
+      plant: f(/^plant$/), sloc: f(/^(storage location|sloc)$/), date: f(/^(requirement date|reqmt date|requirements date|tgl kebutuhan)$/),
+      req: f(/^(requirement quantity|reqmt qty|reqmt quantity|requirement qty|qty reservasi)$/),
+      wd: f(/^(quantity withdrawn|qty withdrawn|withdrawn quantity|withdrawal quantity|qty diambil)$/),
+      open: f(/^(open quantity|qty open|open qty)$/), u: f(/^(base unit of measure|base unit|unit of entry|uom|satuan)$/),
+      mvt: f(/^(movement type|mvt type)$/), del: f(/^(deletion indicator|item deleted|item is deleted|deleted)$/),
+      fin: f(/^(final issue|final issue for this reservation)$/), rcp: f(/^(goods recipient|recipient|unit kerja \/ pemohon|pemohon)$/),
+      cc: f(/^cost center$/), order: f(/^order$/), wbs: f(/^wbs element$/)
+    };
+    return c.res >= 0 && c.m >= 0 && (c.req >= 0 || c.open >= 0) ? c : null;
+  }
+  function extractMB25(rows, hr, c) {
+    var out = [];
+    for (var i = hr + 1; i < rows.length; i++) {
+      var r = rows[i] || [], m = str(r[c.m]);
+      if (!m || !str(r[c.res])) continue;
+      if (c.del >= 0 && str(r[c.del])) continue;
+      if (c.fin >= 0 && str(r[c.fin])) continue;
+      var req = c.req >= 0 ? Math.abs(num(r[c.req])) : null, wd = c.wd >= 0 ? Math.abs(num(r[c.wd])) : 0;
+      var open = c.open >= 0 ? Math.abs(num(r[c.open])) : Math.max(0, (req || 0) - wd);
+      if (!(open > 0)) continue;
+      var g = function (k) { return c[k] >= 0 ? str(r[c[k]]) : ''; };
+      out.push({ res: g('res'), item: g('item'), m: m, d: g('d'), plant: g('plant'), sloc: g('sloc'), date: c.date >= 0 ? xlDate(r[c.date]) : null,
+        req: req, wd: wd, open: open, u: g('u'), mvt: g('mvt'), rcp: g('rcp'), cc: g('cc'), order: g('order') || g('wbs') });
+    }
+    return { type: 'mb25', rows: out };
+  }
+
   // ---------- Data Monitoring Contract — ZEN Tools (export Excel) ----------
   function isZenRow(row) {
     var h = (row || []).map(normHead);
@@ -402,10 +454,20 @@
     return { type: 'zen', rows: out };
   }
 
+
   function parseFile(XLSX, buf, name, lastModified) {
     var data = new Uint8Array(buf);
     var wb0 = XLSX.read(data, { type: 'array', sheetRows: 12 });
     var fb = lastModified ? new Date(lastModified).toISOString().slice(0, 10) : null;
+    for (var bi = 0; bi < wb0.SheetNames.length; bi++) {
+      var br0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[bi]]);
+      for (var bh = 0; bh < br0.length; bh++) {
+        var bc = mb25Cols(br0[bh]);
+        if (!bc) continue;
+        var wbb = XLSX.read(data, { type: 'array', sheets: [wb0.SheetNames[bi]], dense: true });
+        return { name: name, date: guessDate(name, fb), parts: [extractMB25(sheetRows(XLSX, wbb.Sheets[wb0.SheetNames[bi]]), bh, bc)] };
+      }
+    }
     for (var zi = 0; zi < wb0.SheetNames.length; zi++) {
       var zr0 = sheetRows(XLSX, wb0.Sheets[wb0.SheetNames[zi]]);
       for (var zh = 0; zh < zr0.length; zh++) if (isZenRow(zr0[zh])) {

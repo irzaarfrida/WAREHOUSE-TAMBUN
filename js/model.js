@@ -126,13 +126,18 @@
         if (nSer) notes.push(nSer + ' kontrak seri lain yang masih berlaku (mis. ' + Object.keys(keptSer).slice(0, 4).join(', ') + ') tidak ada di file ini — dipertahankan dari data sebelumnya.');
         var keptPg = {};
         keep.forEach(function (x) { keptPg[x.pg || '-'] = 1; });
-        ds.oa = { date: parsed.date, file: parsed.name, rows: p.rows.concat(keep), kept: keep.length ? { pg: Object.keys(keptPg).sort(), rows: keep.length, from: ds.oa.date } : null };
+        var prevPos = ds.oa && ds.oa.pos;
+        ds.oa = { pos: p.pos && p.pos.length ? p.pos : (prevPos || []), date: parsed.date, file: parsed.name, rows: p.rows.concat(keep), kept: keep.length ? { pg: Object.keys(keptPg).sort(), rows: keep.length, from: ds.oa.date } : null };
         notes.push('Kontrak ME3M: ' + p.rows.length.toLocaleString('id-ID') + ' item kontrak (PG ' + Object.keys(pgNew).filter(Boolean).sort().join(', ') + ')' +
           (keep.length ? ' + ' + keep.length.toLocaleString('id-ID') + ' item PG ' + Object.keys(keptPg).sort().join(', ') + ' dipertahankan dari data ' + (ds.oa.kept.from || 'sebelumnya') : ''));
       } else if (p.type === 'z7') {
         ds.z7 = { date: parsed.date, file: parsed.name, rows: p.rows, items: p.items || [], sheets: p.sheets || [] };
         var nAkt = p.rows.filter(function (x) { return x.ve && x.ve >= todayStr(); }).length;
         notes.push('Monitoring Kontrak Zona 7: ' + p.rows.length + ' kontrak (' + nAkt + ' masih berlaku), ' + (p.items || []).length + ' item material dari sheet per OA. Sheet rekap: ' + (p.sheets || []).join(', '));
+      } else if (p.type === 'mb25') {
+        ds.mb25 = { date: parsed.date, file: parsed.name, rows: p.rows };
+        var pl25 = {}; p.rows.forEach(function (x) { pl25[x.plant || '-'] = (pl25[x.plant || '-'] || 0) + 1; });
+        notes.push('Reservasi MB25: ' + p.rows.length + ' item reservasi open (' + Object.keys(pl25).sort().map(function (k) { return k + ' ' + pl25[k]; }).join(', ') + '). Stok tersedia = stok aktual − reservasi open.');
       } else if (p.type === 'zen') {
         ds.zen = { date: parsed.date, file: parsed.name, rows: p.rows };
         var nAktif = p.rows.filter(function (x) { return /^aktif$/i.test(x.status || ''); }).length;

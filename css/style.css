@@ -933,3 +933,58 @@ body.ana-lock { overflow: hidden; }
 .theme-opt .sw.auto { background: linear-gradient(135deg, #ffffff 50%, #121b2d 50%); }
 /* Viewer: tanpa kolom Pilih (RO / BAU / OUT) & tanpa Call Order */
 .ro-view .pick-col, .ro-view #cartbar { display: none !important; }
+
+/* ===== Re-Order Point W204 ===== */
+.rop-head { margin-bottom: 14px; }
+.rop-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 8px; }
+.rop-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; text-align: left; font: inherit; }
+.rop-tile span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.rop-tile b { font-size: 26px; line-height: 1; }
+.rop-tile.bad b { color: var(--bad); } .rop-tile.warn b { color: var(--warn); } .rop-tile.ok b { color: var(--ok); } .rop-tile.info b { color: var(--brand); }
+.rop-tile.on { outline: 2px solid var(--brand); }
+.rop-tools { flex-wrap: wrap; gap: 8px; }
+.rop-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.rop-seg button { border: 0; background: transparent; color: var(--ink-2); padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.rop-seg button.on { background: var(--brand); color: #fff; }
+.rop-table td, .rop-table th { white-space: nowrap; font-size: 12.5px; }
+.rop-table td:nth-child(3) { white-space: normal; min-width: 220px; }
+.rop-table tr.click { cursor: pointer; }
+.rop-table tr.click:hover td { background: var(--surface-2); }
+.rop-st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .02em; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.rop-st.bad { background: var(--bad-soft); color: var(--bad); } .rop-st.warn { background: var(--warn-soft); color: var(--warn); }
+.rop-st.ok { background: var(--ok-soft); color: var(--ok); } .rop-st.info { background: var(--brand-soft); color: var(--brand); }
+.rop-st.sb { background: var(--bau-soft); color: var(--bau); }
+.rop-pick { margin-bottom: 14px; }
+.rop-title { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+.rop-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.rop-decision { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); border-left: 4px solid var(--line-2); font-weight: 600; }
+.rop-decision.bad { background: var(--bad-soft); border-color: var(--bad); } .rop-decision.warn { background: var(--warn-soft); border-color: var(--warn); }
+.rop-decision.ok { background: var(--ok-soft); border-color: var(--ok); } .rop-decision.info { background: var(--brand-soft); border-color: var(--brand); }
+.rop-decision.sb { background: var(--bau-soft); border-color: var(--bau); }
+.rop-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.rop-kpi { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.rop-kpi .l { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.rop-kpi .v { font-size: 21px; font-weight: 800; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rop-kpi .s { font-size: 11px; color: var(--muted); }
+.rop-note { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.rop-note.warn { color: var(--warn); font-weight: 600; }
+.rop-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin: 14px 0; }
+.rop-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.rop-kv { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rop-kv td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rop-kv td:first-child { color: var(--muted); width: 48%; }
+.rop-kv td:last-child { text-align: right; font-weight: 600; }
+.rop-svg { width: 100%; height: auto; display: block; }
+.rop-svg .gl { stroke: var(--line); stroke-width: 1; }
+.rop-svg .ax { font-size: 9px; fill: var(--muted); }
+.rop-svg .val { font-size: 9px; fill: var(--ink); font-weight: 700; }
+.rop-svg .bar { fill: var(--brand); opacity: .85; }
+.rop-svg .ln { stroke-width: 1.6; stroke-dasharray: 5 3; }
+.rop-svg .ln.ss { stroke: var(--bad); } .rop-svg .ax.ss { fill: var(--bad); font-weight: 700; }
+.rop-svg .ln.rop { stroke: var(--warn); } .rop-svg .ax.rop { fill: var(--warn); font-weight: 700; }
+.rop-svg .ln.mx { stroke: var(--ok); } .rop-svg .ax.mx { fill: var(--ok); font-weight: 700; }
+.rop-aging { grid-column: 1 / -1; }
+.rop-aging td, .rop-aging th { white-space: nowrap; }
+.rop-age { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700; background: var(--surface-2); }
+.rop-age.fast { background: var(--ok-soft); color: var(--ok); } .rop-age.moderate { background: var(--brand-soft); color: var(--brand); }
+.rop-age.slow { background: var(--warn-soft); color: var(--warn); } .rop-age.deadstock { background: var(--bad-soft); color: var(--bad); }
