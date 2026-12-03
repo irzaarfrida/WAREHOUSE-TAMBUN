@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261203n'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261203o'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -319,6 +319,7 @@
     riwayat: ['Riwayat Order ke MIM', 'Semua Call Order yang sudah di-export, lengkap dengan tanggal & status'],
     rop: ['Notifikasi Re-Order Point W204', 'General Material · D&P (Drilling & Production) · Chemical · OCTG — Kritis, Re-order, Menunggu PO'],
     'rop-cek': ['Analisis Pergerakan Material', 'Pilih material → safety stock, ROP/Min, Max, RKM, kontrak, PO, pergerakan & aging'],
+    wpnb: ['Monitoring WPNB Logistik', 'Rencana kerja & anggaran (WP&B) Logistik Field Tambun — realisasi, item yang sudah dibeli & laporan'],
     tko: ['TKO & Referensi Warehouse', 'Tata Kerja, Pedoman & SOP — preview langsung atau download PDF'],
     pass: ['Pass Keluar Barang', 'Material keluar dari gudang — approval Owner / Co-Owner, lalu PDF Pass Keluar'],
     terima: ['Penerimaan Material', 'Material masuk — BASTB, SPB, LHPB & Form Denda Keterlambatan (TKO B7-084 Lampiran 3–7) dalam satu form'],
@@ -355,6 +356,7 @@
     else if (r.name === 'tko') renderDocs();
     else if (r.name === 'rop') ropMod().renderNotif(view);
     else if (r.name === 'rop-cek') ropMod().renderCek(view, r.arg || null);
+    else if (r.name === 'wpnb') wpnbMod().render(view, r.arg || '');
     else if (r.name === 'pass') passMod().render();
     else if (r.name === 'terima') recvMod().renderForm();
     else if (r.name === 'terima-riwayat') recvMod().renderHistory();
@@ -1456,6 +1458,15 @@
     var n = s ? s.kritis + s.reorder : 0;
     b.textContent = n; b.classList.toggle('hidden', !n);
     b.title = s ? s.kritis + ' kritis · ' + s.reorder + ' re-order' : '';
+  }
+  var Wpnb = null;
+  function wpnbMod() {
+    if (!Wpnb) Wpnb = window.WpnbModule({
+      S: S, esc: esc, toast: toast, loading: loading, Vault: Vault, gh: gh, ghToken: ghToken, branch: GH_BRANCH, ensureToken: ensureToken,
+      route: function () { return currentRoute().name; }, isOwner: isOwner, canReceiving: canReceiving, readOnly: isLihat,
+      pass: passMod, loadExcelJS: Exporter.loadExcelJS, audit: logDelete, rerender: function () { if (currentRoute().name === 'wpnb') render(); }
+    });
+    return Wpnb;
   }
   var Pass = null;
   function passMod() {
