@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261203p'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261203q'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -329,19 +329,32 @@
     angber: ['Reservasi Armada', 'Angkutan Berat — Crane, Picker, Tronton, Trailer, Vacuum Truck & Forklift'],
     'angber-riwayat': ['Riwayat Armada', 'Riwayat pemakaian angkutan berat per bulan — filter, edit & export Excel']
   };
+  // Status menu sidebar: aktif, hak akses, susunan & menu tersembunyi (Pengaturan → Atur menu sidebar)
+  function navState(cur) {
+    if (!S.menuApplied) { S.menuApplied = 1; if (!S.menu) { try { S.menu = Store.load('menu') || null; } catch (e) { S.menu = null; } } menuMod().apply(); }
+    if (cur == null) cur = currentRoute().name;
+    $$('#nav a').forEach(function (a) {
+      var rn = a.getAttribute('data-route');
+      a.classList.toggle('active', rn === cur);
+      a.classList.toggle('hidden', !routeAllowed(rn));
+    });
+    $$('#nav .nav-group').forEach(function (g) { g.classList.toggle('hidden', g.getAttribute('data-group') === 'fleet' ? !(routeAllowed('angber') || routeAllowed('angber-riwayat')) : !canWarehouse()); });
+    menuMod().groupVisibility();
+  }
+  var Menu = null;
+  function menuMod() {
+    if (!Menu) Menu = window.MenuModule({ S: S, esc: esc, isOwner: isOwner, pass: passMod, loading: loading, toast: toast, Store: Store, fmtDateTime: fmtDateTime,
+      refreshNav: function () { navState(); } });
+    return Menu;
+  }
   function render() {
     if (!S.user) return;
     var r = currentRoute();
     if (!TITLES[r.name]) r.name = canWarehouse() ? 'cari' : 'angber';
     if (!routeAllowed(r.name)) { location.replace('#/' + (canWarehouse() ? 'cari' : 'angber')); return; }
-    $$('#nav a').forEach(function (a) {
-      var rn = a.getAttribute('data-route');
-      a.classList.toggle('active', rn === r.name);
-      a.classList.toggle('hidden', !routeAllowed(rn));
-    });
+    navState(r.name);
     document.body.classList.toggle('ro-view', isLihat());
     var act = $('#nav a.active'); if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
-    $$('#nav .nav-group').forEach(function (g) { g.classList.toggle('hidden', g.getAttribute('data-group') === 'fleet' ? !(routeAllowed('angber') || routeAllowed('angber-riwayat')) : !canWarehouse()); });
     var t = TITLES[r.name];
     $('#pageTitle').textContent = t[0];
     $('#pageSub').textContent = t[1];
@@ -1923,7 +1936,7 @@
       '</div>';
     view.innerHTML =
       '<div class="card card-pad toolbar"><div><div class="small muted">Masuk sebagai</div><b style="font-size:16px">' + esc(S.user.name) + '</b> ' + roleBadge(S.user.role) + '</div><span class="spacer"></span><button class="btn" data-act="logout">Keluar</button></div>' + themeCard() +
-      ownerHtml + (isOwner() ? passMod().signCard() : '') + (canAdminFleet() ? fleet().masterCard() : '') + (isOwner() ? heroCard() : '') + synCard() +
+      ownerHtml + (isOwner() ? passMod().signCard() : '') + (canAdminFleet() ? fleet().masterCard() : '') + (isOwner() ? heroCard() : '') + synCard() + menuMod().card() +
       '<div class="card card-pad" style="margin-top:16px"><h4 class="section-title">Field &amp; Kode Plant</h4>' +
       '<p class="muted small" style="margin-top:0">Field "Home" = field Anda (stok utama & pemakaian). Centang "Kolom utama" agar field tampil sebagai kolom di Cari Material (default: Lirik, Jambi, Pangkalan Susu). Field lain dicek lewat tombol <b>Cek field lain</b>. Satu field boleh punya beberapa plant, pisahkan dengan koma. Pengaturan ini berlaku di browser ini.</p>' +
       '<div class="table-wrap"><table class="grid"><thead><tr><th class="c">Home</th><th class="c">Kolom utama</th><th>Zona</th><th>Nama Field</th><th>Kode Plant</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
@@ -2417,6 +2430,11 @@
     S.ds = ds;
     S.orders = await loadList('orders', 'data/orders.js', 'MW_ORDERS');
     S.docs = await loadList('docs', 'data/docs.js', 'MW_DOCS');
+    try {
+      var mcfg = await passMod().readJSON('data/menu.js');
+      if (mcfg) { S.menu = mcfg; Store.save('menu', mcfg); }
+    } catch (e) { /* tetap pakai susunan tersimpan / default */ }
+    S.menuApplied = 1; menuMod().apply();
     rebuild();
   }
   async function loadList(key, path, varName) {

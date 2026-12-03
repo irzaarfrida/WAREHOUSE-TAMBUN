@@ -1065,3 +1065,17 @@ body.ana-lock { overflow: hidden; }
 .wp-alert { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--ink); font-size: 13px; }
 .wp-link { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .wp-t td:nth-child(2) { white-space: nowrap; } .wp-plan td:nth-child(2) { white-space: normal; }
+
+/* ================= Atur menu sidebar ================= */
+#nav a.menu-off { display: none !important; }
+.mn-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+.mn-group { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--surface-2); }
+.mn-ghead { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.mn-ghead .input { flex: 1; font-weight: 700; }
+.mn-item { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line-2); margin-top: 6px; }
+.mn-item.off { opacity: .6; }
+.mn-item.off .mn-lbl { text-decoration: line-through; }
+.mn-vis { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); width: 104px; flex: none; cursor: pointer; }
+.mn-lbl { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
+.mn-item .select { width: 120px; flex: none; }
+.mn-empty { padding: 6px 4px; }
