@@ -63,17 +63,21 @@
     function total(st) { return st.g.items.reduce(function (a, i) { return a + (+i.value || 0); }, 0); }
 
     // ================= Render =================
-    async function render(view) {
+    async function render(view, mode) {
       if (!T.data || T.key !== S.key) {
         view.innerHTML = '<div class="card empty"><div class="ico">⏳</div><h3>Memuat data penerimaan…</h3></div>';
         try { await load(); } catch (e) { view.innerHTML = '<div class="card empty"><h3>Gagal memuat</h3><p>' + esc(e.message) + '</p></div>'; return; }
-        if (ctx.route() !== 'terima-gr') return;
+        if (!inPage()) return;
       }
       var n = T.data.list.length;
-      view.innerHTML = '<div class="card card-pad toolbar" style="margin-bottom:14px"><div class="rop-seg"><button data-tg-tab="new" class="' + (T.tab === 'new' ? 'on' : '') + '">' + (T.st && T.st.id ? 'Ubah penerimaan' : 'Buat dari GR') + '</button>' +
-        '<button data-tg-tab="list" class="' + (T.tab === 'list' ? 'on' : '') + '">Riwayat (' + n + ')</button></div><span class="spacer"></span>' +
-        (T.tab === 'new' && T.st ? '<button class="btn" data-tg="new">+ Penerimaan baru</button>' : '') + '</div><div id="tgBody"></div>';
-      if (T.tab === 'list') renderList(); else renderNew();
+      if (mode === 'list') {
+        view.innerHTML = '<div class="card card-pad toolbar" style="margin-bottom:14px"><b>' + n + ' penerimaan</b><span class="small muted">dari upload GR</span><span class="spacer"></span>' +
+          (canEdit() ? '<a class="btn primary" href="#/terima-gr" data-tg="new">+ Penerimaan baru</a>' : '') + '</div><div id="tgBody"></div>';
+        return renderList();
+      }
+      view.innerHTML = (T.st ? '<div class="card card-pad toolbar" style="margin-bottom:14px"><b>' + (T.st.id ? 'Ubah penerimaan GR ' + esc(T.st.g.gr) : 'Penerimaan baru · GR ' + esc(T.st.g.gr)) + '</b><span class="spacer"></span>' +
+        '<a class="btn" href="#/terima-riwayat">Riwayat (' + n + ')</a><button class="btn" data-tg="new">+ Penerimaan baru</button></div>' : '') + '<div id="tgBody"></div>';
+      renderNew();
     }
     function renderList() {
       var L = T.data.list.slice().sort(function (a, b) { return (b.g.postDate || '').localeCompare(a.g.postDate || '') || (b.at || '').localeCompare(a.at || ''); });
@@ -83,12 +87,12 @@
             '<td class="num">' + r.g.items.length + '</td><td class="num">' + rp(total(r)) + '</td><td class="mono small">' + esc(r.lhpbNo) + '</td><td class="small">' + esc(r.by || '') + '<div class="muted">' + esc(ctx.fmtDateTime(r.at)) + '</div></td>' +
             '<td style="white-space:nowrap"><button class="btn sm" data-tg="open" data-id="' + esc(r.id) + '">Buka</button> <button class="btn sm" data-tg="printrec" data-id="' + esc(r.id) + '">Cetak</button>' +
             (canEdit() ? ' <button class="btn sm danger" data-tg="del" data-id="' + esc(r.id) + '" title="Hapus">✕</button>' : '') + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '<div class="empty"><h3>Belum ada penerimaan dari GR</h3><p>Buka tab <b>Buat dari GR</b> lalu upload PDF Goods Receipt.</p></div>') + '</div>';
+        }).join('') + '</tbody></table></div>' : '<div class="empty"><h3>Belum ada penerimaan</h3><p>Buka menu <a href="#/terima-gr">Penerimaan Material</a> lalu upload PDF Goods Receipt.</p></div>') + '</div>';
     }
     function renderNew() {
       var st = T.st, type = st ? st.type : (T.type0 || 'stok');
-      var types = '<div class="tg-types">' + [['stok', 'STK', 'Material Stok', 'Fungsi SCM · cost center BS314110 · penandatangan Irza, Anisah, Demarseska'],
-        ['dc', 'DC', 'Material Direct Charge (User)', 'Fungsi user PO / PE / WS / RAM / HSSE · cost center sesuai fungsi · supervisor & asst. manager fungsi diisi manual']]
+      var types = '<div class="tg-types">' + [['stok', 'STK', 'Material Stok', 'Fungsi SCM'],
+        ['dc', 'DC', 'Material Direct Charge (User)', st && st.type === 'dc' ? 'Fungsi ' + st.fungsi + (D.FUNGSI[st.fungsi] !== st.fungsi ? ' (' + D.FUNGSI[st.fungsi] + ')' : '') : 'Fungsi PO / PE / WS / RAM / HSSE']]
         .map(function (t) { return '<button class="tg-type ' + (type === t[0] ? 'on' : '') + '" data-tg-type="' + t[0] + '"><h3><span class="ic">' + t[1] + '</span>' + t[2] + '</h3><p>' + t[3] + '</p></button>'; }).join('') + '</div>';
       var up = '<label class="tg-drop"><input type="file" id="tgFile" accept="application/pdf"><b>Upload dokumen GR (PDF dari SAP)</b><span class="small muted">Klik atau tarik file ke sini — data GR, PO, vendor, tanggal &amp; item terbaca otomatis</span></label>';
       if (!st) { $('#tgBody').innerHTML = types + '<div class="card card-pad">' + up + '</div>'; return; }
@@ -244,13 +248,12 @@
     }
 
     // ---------- event (dipasang sekali) ----------
-    function inPage() { return ctx.route() === 'terima-gr'; }
+    function inPage() { var r = ctx.route(); return r === 'terima-gr' || r === 'terima-riwayat'; }
     document.addEventListener('click', function (ev) {
       if (!inPage()) return;
-      var t = ev.target.closest('[data-tg-tab],[data-tg-type],[data-tg-doc],[data-tg]');
+      var t = ev.target.closest('[data-tg-type],[data-tg-doc],[data-tg]');
       if (!t) return;
       var st = T.st;
-      if (t.hasAttribute('data-tg-tab')) { T.tab = t.getAttribute('data-tg-tab'); return ctx.rerender(); }
       if (t.hasAttribute('data-tg-type')) {
         var ty = t.getAttribute('data-tg-type');
         T.type0 = ty;
@@ -259,8 +262,8 @@
       }
       if (t.hasAttribute('data-tg-doc')) { st.doc = t.getAttribute('data-tg-doc'); return renderDoc(); }
       var a = t.getAttribute('data-tg'), id = t.getAttribute('data-id');
-      if (a === 'new') { T.st = null; T.tab = 'new'; return ctx.rerender(); }
-      if (a === 'open') { T.st = clone(T.data.list.filter(function (r) { return r.id === id; })[0]); T.st.doc = 'lhpb'; T.tab = 'new'; return ctx.rerender(); }
+      if (a === 'new') { T.st = null; if (ctx.route() !== 'terima-gr') return; ev.preventDefault(); return ctx.rerender(); }
+      if (a === 'open') { T.st = clone(T.data.list.filter(function (r) { return r.id === id; })[0]); T.st.doc = 'lhpb'; if (ctx.route() !== 'terima-gr') location.hash = '#/terima-gr'; else ctx.rerender(); return; }
       if (a === 'printrec') { var r = clone(T.data.list.filter(function (x) { return x.id === id; })[0]); return printDocs(r, Object.keys(DOCS)); }
       if (a === 'del') return del(id);
       if (!st) return;
@@ -294,7 +297,7 @@
       if (t.id === 'tgFungsi') {
         st.fungsi = t.value;
         st.spv.jab = 'Supervisor ' + D.FUNGSI[st.fungsi] + ' Tambun'; st.asmanF.jab = 'Asst. Manager ' + D.FUNGSI[st.fungsi] + ' Tambun'; st.bastbOv = null;
-        renderData(); renderSign(); return renderDoc();
+        var sy = window.scrollY; ctx.rerender(); window.scrollTo(0, sy); return;
       }
       if (ds.tgLd != null) st.ldocs[+ds.tgLd].on = t.checked;
       else if (ds.tgBd != null) st.bdocs[+ds.tgBd].on = t.checked;
