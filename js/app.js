@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261203q'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261204a'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -323,6 +323,7 @@
     tko: ['TKO & Referensi Warehouse', 'Tata Kerja, Pedoman & SOP — preview langsung atau download PDF'],
     pass: ['Pass Keluar Barang', 'Material keluar dari gudang — approval Owner / Co-Owner, lalu PDF Pass Keluar'],
     terima: ['Penerimaan Material', 'Material masuk — BASTB, SPB, LHPB & Form Denda Keterlambatan (TKO B7-084 Lampiran 3–7) dalam satu form'],
+    'terima-gr': ['Penerimaan Material dari GR', 'Material Stok / Direct Charge — upload GR → SP3, Pakta Integritas, LHPB & BASTB otomatis'],
     'terima-riwayat': ['Riwayat Penerimaan Material', 'Approval Owner / Co-Owner, tanda tangan otomatis, export PDF atau Excel'],
     kembali: ['Pengembalian Material & Penitipan DC', 'BA Pengembalian Material (TKO B7-044) & BA Penitipan Material Direct Charge (Memo VP SCM 2230)'],
     'kembali-riwayat': ['Riwayat Pengembalian Material & Penitipan DC', 'Approval Gerald / Seto, tanda tangan otomatis, masa penitipan Direct Charge & export PDF'],
@@ -372,6 +373,7 @@
     else if (r.name === 'wpnb') wpnbMod().render(view, r.arg || '');
     else if (r.name === 'pass') passMod().render();
     else if (r.name === 'terima') recvMod().renderForm();
+    else if (r.name === 'terima-gr') tgrMod().render(view);
     else if (r.name === 'terima-riwayat') recvMod().renderHistory();
     else if (r.name === 'kembali') retMod().renderForm();
     else if (r.name === 'kembali-riwayat') retMod().renderHistory();
@@ -1386,7 +1388,7 @@
   // Viewer: hanya melihat — semua menu & riwayat terbuka, tapi tidak bisa membuat Pass Keluar, Penerimaan,
   // Pengembalian, Reservasi Armada, upload SAP, dan tidak bisa membuka Pengaturan (akun tanpa kunci simpan)
   function isLihat() { return role() === 'lihat'; }
-  var LIHAT_BLOCK = { pengaturan: 1, terima: 1, kembali: 1, angber: 1, 'call-order': 1 };
+  var LIHAT_BLOCK = { pengaturan: 1, terima: 1, 'terima-gr': 1, kembali: 1, angber: 1, 'call-order': 1 };
   function routeAllowed(name) {
     if (isLihat()) return !LIHAT_BLOCK[name];
     if (name === 'pengaturan') return true;
@@ -1471,6 +1473,13 @@
     var n = s ? s.kritis + s.reorder : 0;
     b.textContent = n; b.classList.toggle('hidden', !n);
     b.title = s ? s.kritis + ' kritis · ' + s.reorder + ' re-order' : '';
+  }
+  var Tgr = null;
+  function tgrMod() {
+    if (!Tgr) Tgr = window.TerimaGRModule({ S: S, esc: esc, toast: toast, loading: loading, pass: passMod, canReceiving: canReceiving, readOnly: isLihat,
+      loadPdfJs: loadPdfJs, audit: logDelete, fmtDateTime: fmtDateTime, route: function () { return currentRoute().name; },
+      rerender: function () { if (currentRoute().name === 'terima-gr') render(); } });
+    return Tgr;
   }
   var Wpnb = null;
   function wpnbMod() {
