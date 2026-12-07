@@ -56,6 +56,11 @@
     if (cut < start) cut = start;
     if (cut > end) cut = end;
     const dipakai = pakai.filter((r) => r.bulan <= cut);
+    // Rentang analisis opsional: dari bulan 'dari' s/d cut-off
+    let dari = /^\d{4}-\d{2}$/.test(params.dari || '') ? params.dari : '';
+    if (dari && dari < start) dari = start;
+    if (dari && dari > cut) dari = cut;
+    const diRentang = dari ? dipakai.filter((r) => r.bulan >= dari) : dipakai;
 
     // Keterserapan per bulan vs ideal
     const perBulan = new Map([...group(dipakai, (r) => r.bulan)].map(([b, v]) => [b, sum(v, (r) => r.jumlah)]));
@@ -88,14 +93,23 @@
       pct_target: target ? total / target : 0, bulan_sisa: bulanSisa, kebutuhan_bulanan: bulanSisa ? Math.max(0, sisa) / bulanSisa : 0,
     };
 
-    const perJenis = [...group(dipakai, (r) => r.jenis)].map(([jenis, v]) => ({
+    const perJenis = [...group(diRentang, (r) => r.jenis)].map(([jenis, v]) => ({
       jenis, tagihan: sum(v, (r) => r.jumlah),
       jam: sum(v.filter((r) => r.range === 'Per Jam'), (r) => r.qty), trip: sum(v.filter((r) => r.range !== 'Per Jam'), (r) => r.qty),
     })).sort((a, b) => b.tagihan - a.tagihan);
-    const perFungsi = [...group(dipakai, (r) => r.fungsi)].map(([fungsi, v]) => ({fungsi, tagihan: sum(v, (r) => r.jumlah)})).sort((a, b) => b.tagihan - a.tagihan);
+    const perFungsi = [...group(diRentang, (r) => r.fungsi)].map(([fungsi, v]) => ({fungsi, tagihan: sum(v, (r) => r.jumlah)})).sort((a, b) => b.tagihan - a.tagihan);
     const tanpaTarif = miss.filter((r) => r[0].slice(0, 7) <= cut);
 
-    return {kontrak: k, start, end, cut, bulanan, ringkasan, perJenis, perFungsi, tanpaTarif};
+    let rentang = null;
+    if (dari) {
+      const rb = done.filter((r) => r.periode >= dari), nb = rb.length, tot = sum(rb, (r) => r.tagihan), idealR = ideal * nb;
+      const pr = idealR ? tot / idealR : 0;
+      rentang = { dari, sampai: cut, bulan: nb, total: tot, rata: nb ? tot / nb : 0, ideal: idealR, pct_ideal: pr, selisih: tot - idealR,
+        status: tot ? statusBesar(pr) : '-', porsi: nilai ? tot / nilai : 0, porsi_tagihan: total ? tot / total : 0,
+        tertinggi: rb.reduce((a, r) => (!a || r.tagihan > a.tagihan ? r : a), null), terendah: rb.reduce((a, r) => (!a || r.tagihan < a.tagihan ? r : a), null),
+        jam: sum(diRentang.filter((r) => r.range === 'Per Jam'), (r) => r.qty), trip: sum(diRentang.filter((r) => r.range !== 'Per Jam'), (r) => r.qty) };
+    }
+    return {kontrak: k, start, end, cut, dari, rentang, bulanan, ringkasan, perJenis, perFungsi, tanpaTarif};
   }
 
   return {addM, nBulan, valid, status, statusBesar, satuan, pilihKontrak, hitungSemua};

@@ -81,3 +81,13 @@
 /* KPI rapi 4 kolom × 2 baris di layar lebar */
 @media (min-width: 1100px) { .ak-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 1700px) { .ak-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+/* Analisis rentang bulan */
+.ak-controls { flex-wrap: wrap; align-items: flex-end; }
+.ak-preset { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--ak-muted); }
+.ak-preset button { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--ak-line); background: var(--ak-panel); color: var(--ak-fg); cursor: pointer; }
+.ak-preset button:hover { border-color: var(--ak-c0); }
+.ak-preset button.on { background: var(--ak-c0); border-color: var(--ak-c0); color: #fff; }
+.ak-range { border: 2px solid var(--ak-c0) !important; }
+.ak-range-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.ak-range-head h2 { margin: 0; }
+.ak-grid-r .ak-card { background: var(--ak-bg); }
