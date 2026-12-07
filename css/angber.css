@@ -7,12 +7,12 @@
 
 
 .ak * { box-sizing: border-box; }
-.ak { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 24px; }
+.ak { max-width: none; margin: 0; padding: 4px 0 40px; display: flex; flex-direction: column; gap: 24px; }
 .ak .ak-title { font-family: var(--ak-serif); font-weight: 400; font-size: 28px; margin: 0; }
 .ak h2 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
 .ak h3 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
 .ak-sub { color: var(--ak-muted); font-size: 13px; margin: 4px 0 0; line-height: 1.5; }
-.ak-lead { margin: 12px 0 0; line-height: 1.5; max-width: 75ch; }
+.ak-lead { margin: 12px 0 0; line-height: 1.5; }
 .ak-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; align-items: flex-end; }
 .ak-controls label, .ak-form label, .ak-pick { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ak-muted); }
 .ak-select, .ak-form input, .ak-pick input { font: inherit; font-size: 14px; color: var(--ak-fg); background: var(--ak-panel); border: 1px solid var(--ak-line); border-radius: 8px; padding: 6px 8px; min-width: 0; }
@@ -78,3 +78,6 @@
   .ak-tabs, #upload, #master, .ak-controls { display: none !important; }
   .ak-tablewrap { max-height: none; overflow: visible; }
 }
+/* KPI rapi 4 kolom × 2 baris di layar lebar */
+@media (min-width: 1100px) { .ak-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1700px) { .ak-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
