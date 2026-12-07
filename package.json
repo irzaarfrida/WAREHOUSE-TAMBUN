@@ -1,9 +1,0 @@
-{
-  "name": "monitoring-kontrak-angber",
-  "version": "1.0.0",
-  "private": true,
-  "description": "Dashboard monitoring pemakaian kontrak sewa alat & angkutan berat (halaman web statis).",
-  "scripts": {
-    "test": "node --test"
-  }
-}
