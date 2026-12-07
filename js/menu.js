@@ -8,7 +8,7 @@
   'use strict';
   var DEFAULT_HIDDEN = ['pass', 'kembali', 'kembali-riwayat'];
   var LOCKED = { pengaturan: 1, data: 1 }; // tidak boleh disembunyikan
-  var FLEET = { angber: 1, 'angber-riwayat': 1 };
+  var FLEET = { 'angber-jadwal': 1, 'angber-kontrak': 1 };
 
   root.MenuModule = function (ctx) {
     var S = ctx.S, esc = ctx.esc;

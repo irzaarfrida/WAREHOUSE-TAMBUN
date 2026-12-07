@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261207d'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261207f'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -341,7 +341,7 @@
       a.classList.toggle('active', rn === cur);
       a.classList.toggle('hidden', !routeAllowed(rn));
     });
-    $$('#nav .nav-group').forEach(function (g) { g.classList.toggle('hidden', g.getAttribute('data-group') === 'fleet' ? !(routeAllowed('angber') || routeAllowed('angber-riwayat')) : !canWarehouse()); });
+    $$('#nav .nav-group').forEach(function (g) { g.classList.toggle('hidden', g.getAttribute('data-group') === 'fleet' ? !(routeAllowed('angber-jadwal') || routeAllowed('angber-kontrak')) : !canWarehouse()); });
     menuMod().groupVisibility();
   }
   var Menu = null;
@@ -353,8 +353,9 @@
   function render() {
     if (!S.user) return;
     var r = currentRoute();
-    if (!TITLES[r.name]) r.name = canWarehouse() ? 'cari' : 'angber';
-    if (!routeAllowed(r.name)) { location.replace('#/' + (canWarehouse() ? 'cari' : 'angber')); return; }
+    if (r.name === 'angber' || r.name === 'angber-riwayat') { location.replace('#/angber-jadwal'); return; }
+    if (!TITLES[r.name]) r.name = canWarehouse() ? 'cari' : 'angber-jadwal';
+    if (!routeAllowed(r.name)) { location.replace('#/' + (canWarehouse() ? 'cari' : 'angber-jadwal')); return; }
     navState(r.name);
     document.body.classList.toggle('ro-view', isLihat());
     var act = $('#nav a.active'); if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
@@ -381,8 +382,6 @@
     else if (r.name === 'terima-riwayat') tgrMod().render(view, 'list');
     else if (r.name === 'kembali') retMod().renderForm();
     else if (r.name === 'kembali-riwayat') retMod().renderHistory();
-    else if (r.name === 'angber') fleet().renderForm();
-    else if (r.name === 'angber-riwayat') fleet().renderHistory();
     updateCartUI();
     renderSide();
     refreshRopNav();
@@ -1387,7 +1386,7 @@
   function canReceiving() { return isOwner() || role() === 'receiving'; }
   function canFleet() { return ['owner', 'coowner', 'angkutan', 'admin_angkutan'].indexOf(role()) >= 0; }
   function canAdminFleet() { return canFleet(); } // satu peran Angkutan: isi, edit & master armada
-  var FLEET_ROUTES = { angber: 1, 'angber-riwayat': 1 };
+  var FLEET_ROUTES = { 'angber-jadwal': 1, 'angber-kontrak': 1 }; // Reservasi & Riwayat Armada sudah dihapus dari menu
   // Akun Warehouse juga boleh membuat Reservasi Armada (tanpa Riwayat/edit)
   // Viewer: hanya melihat — semua menu & riwayat terbuka, tapi tidak bisa membuat Pass Keluar, Penerimaan,
   // Pengembalian, Reservasi Armada, upload SAP, dan tidak bisa membuka Pengaturan (akun tanpa kunci simpan)
@@ -1396,8 +1395,7 @@
   function routeAllowed(name) {
     if (isLihat()) return !LIHAT_BLOCK[name];
     if (name === 'pengaturan') return true;
-    if (name === 'angber') return canFleet() || role() === 'viewer' || role() === 'receiving';
-    return FLEET_ROUTES[name] ? canFleet() : canWarehouse();
+    return FLEET_ROUTES[name] ? (canFleet() || canWarehouse()) : canWarehouse();
   }
   // ---------- History hapus: setiap data yang dihapus dicatat (siapa, kapan, apa) di data/audit.js (terenkripsi) ----------
   var AUDIT_MAX = 1500;
@@ -1482,7 +1480,7 @@
   function jadwalMod() {
     if (!Jadwal) Jadwal = window.JadwalModule({
       esc: esc, pass: passMod, key: function () { return S.key; }, route: function () { return currentRoute().name; },
-      canEdit: function () { return !isLihat() && (isOwner() || canReceiving()); }, user: function () { return S.user ? S.user.name : ''; },
+      canEdit: function () { return !isLihat() && (isOwner() || canReceiving() || canFleet()); }, user: function () { return S.user ? S.user.name : ''; },
       loading: loading, toast: toast, audit: logDelete,
       persist: function (fn, msg) {
         return passMod().atomic('data/jadwal.js', 'MW_JADWAL', 'Jadwal Angkutan Berat & Armada Pengiriman', fn, msg + ' (' + S.user.name + ')');
@@ -1947,7 +1945,7 @@
       '<div><div style="font-weight:700;margin-bottom:6px">Tambah pengguna</div><div class="toolbar">' +
       '<input class="input sm" id="nuName" placeholder="Username" autocomplete="off">' +
       '<input class="input sm" id="nuPw" type="password" placeholder="Password" autocomplete="new-password">' +
-      '<select class="select sm" id="nuRole"><option value="viewer">Warehouse (material &amp; Call Order)</option><option value="receiving">Receiving (register, BASTB/LHPB — edit &amp; hapus)</option><option value="coowner">Co-Owner (semua menu, upload &amp; ubah data)</option><option value="angkutan">Angkutan (reservasi &amp; riwayat armada)</option><option value="lihat">Viewer (hanya melihat semua menu &amp; riwayat, tanpa Pengaturan)</option></select>' +
+      '<select class="select sm" id="nuRole"><option value="viewer">Warehouse (material &amp; Call Order)</option><option value="receiving">Receiving (register, BASTB/LHPB — edit &amp; hapus)</option><option value="coowner">Co-Owner (semua menu, upload &amp; ubah data)</option><option value="angkutan">Angkutan (jadwal angkutan berat &amp; monitoring kontrak angber)</option><option value="lihat">Viewer (hanya melihat semua menu &amp; riwayat, tanpa Pengaturan)</option></select>' +
       '<button class="btn sm primary" data-act="add-user">Tambah</button></div></div>' +
       '<div><div style="font-weight:700;margin-bottom:6px">Ganti password saya</div><div class="toolbar">' +
       '<input class="input sm" id="cpPw" type="password" placeholder="Password baru" autocomplete="new-password">' +
