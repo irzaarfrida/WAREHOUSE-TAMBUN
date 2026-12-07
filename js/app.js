@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261204c'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261207a'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -327,6 +327,7 @@
     'terima-riwayat': ['Riwayat Penerimaan', 'Penerimaan dari upload GR — buka, ubah & cetak ulang SP3, Pakta Integritas, LHPB, BASTB'],
     kembali: ['Pengembalian Material & Penitipan DC', 'BA Pengembalian Material (TKO B7-044) & BA Penitipan Material Direct Charge (Memo VP SCM 2230)'],
     'kembali-riwayat': ['Riwayat Pengembalian Material & Penitipan DC', 'Approval Gerald / Seto, tanda tangan otomatis, masa penitipan Direct Charge & export PDF'],
+    'angber-kontrak': ['Monitoring Kontrak Angber', 'Pemakaian kontrak sewa alat & angkutan berat — serapan nilai kontrak, tagihan per bulan, per jenis armada & fungsi'],
     angber: ['Reservasi Armada', 'Angkutan Berat — Crane, Picker, Tronton, Trailer, Vacuum Truck & Forklift'],
     'angber-riwayat': ['Riwayat Armada', 'Riwayat pemakaian angkutan berat per bulan — filter, edit & export Excel']
   };
@@ -374,6 +375,7 @@
     else if (r.name === 'pass') passMod().render();
     else if (r.name === 'terima') { location.replace('#/terima-gr'); return; }
     else if (r.name === 'terima-gr') tgrMod().render(view);
+    else if (r.name === 'angber-kontrak') angberMod().render(view);
     else if (r.name === 'terima-riwayat') tgrMod().render(view, 'list');
     else if (r.name === 'kembali') retMod().renderForm();
     else if (r.name === 'kembali-riwayat') retMod().renderHistory();
@@ -1473,6 +1475,17 @@
     var n = s ? s.kritis + s.reorder : 0;
     b.textContent = n; b.classList.toggle('hidden', !n);
     b.title = s ? s.kritis + ' kritis · ' + s.reorder + ' re-order' : '';
+  }
+  var Angber = null;
+  function angberMod() {
+    if (!Angber) Angber = window.AngberModule({
+      esc: esc, pass: passMod, key: function () { return S.key; }, route: function () { return currentRoute().name; },
+      canEdit: function () { return isOwner() && !isLihat(); },
+      persist: function (patch, msg) {
+        return passMod().atomic('data/angber.js', 'MW_ANGBER', 'Monitoring Kontrak Angber (kontrak, tarif & pemakaian)', function (cur) { return Object.assign(cur || {}, patch); }, msg + ' (' + S.user.name + ')');
+      }
+    });
+    return Angber;
   }
   var Tgr = null;
   function tgrMod() {

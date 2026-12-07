@@ -67,7 +67,7 @@
       cfg.groups.forEach(function (g) {
         var h = document.createElement('div');
         h.className = 'nav-group';
-        h.setAttribute('data-group', g.items.length && g.items.every(function (r) { return FLEET[r]; }) ? 'fleet' : 'wh');
+        h.setAttribute('data-group', g.items.some(function (r) { return FLEET[r]; }) ? 'fleet' : 'wh');
         h.textContent = g.name;
         nav.appendChild(h);
         g.items.forEach(function (r) { var a = anchors[r]; a.classList.toggle('menu-off', !!hid[r]); nav.appendChild(a); });
