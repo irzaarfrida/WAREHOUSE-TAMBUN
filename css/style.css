@@ -1079,3 +1079,9 @@ body.ana-lock { overflow: hidden; }
 .mn-lbl { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
 .mn-item .select { width: 120px; flex: none; }
 .mn-empty { padding: 6px 4px; }
+
+/* ================= Monitoring BBM SPBI (iframe) ================= */
+.sp-status { font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; }
+.sp-status.busy { color: var(--warn); }
+.sp-status.err { color: var(--bad); border-color: var(--bad); }
+.sp-frame { display: block; width: 100%; min-height: 600px; border: 0; background: transparent; }

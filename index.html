@@ -12,10 +12,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <meta name="theme-color" content="#0b1730">
   <script>/* terapkan tema sebelum halaman tampil (hindari kedip putih) */try{var t=localStorage.getItem('mw-theme');if(t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
-  <link rel="stylesheet" href="css/style.css?v=20261207f">
-  <link rel="stylesheet" href="css/rcvdocs.css?v=20261207f">
-  <link rel="stylesheet" href="css/angber.css?v=20261207f">
-  <link rel="stylesheet" href="css/jadwal.css?v=20261207f">
+  <link rel="stylesheet" href="css/style.css?v=20261207g">
+  <link rel="stylesheet" href="css/rcvdocs.css?v=20261207g">
+  <link rel="stylesheet" href="css/angber.css?v=20261207g">
+  <link rel="stylesheet" href="css/jadwal.css?v=20261207g">
 </head>
 <body>
   <div class="app">
@@ -74,6 +74,11 @@
         <a href="#/rop-cek" data-route="rop-cek">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
           <span class="lbl">Analisis Pergerakan Material</span>
+        </a>
+        <div class="nav-group" data-group="wh">BBM &amp; Pelumas</div>
+        <a href="#/spbi" data-route="spbi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M3 21h13"/><path d="M7 7h5v4H7z"/><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>
+          <span class="lbl">Monitoring BBM SPBI</span>
         </a>
         <div class="nav-group" data-group="wh">Anggaran Logistik</div>
         <a href="#/wpnb" data-route="wpnb">
@@ -134,32 +139,33 @@
   <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm" multiple hidden>
 
   <script src="vendor/xlsx.full.min.js"></script>
-  <script src="js/parser.js?v=20261207f"></script>
-  <script src="js/search.js?v=20261207f"></script>
-  <script src="js/synonyms.js?v=20261207f"></script>
-  <script src="js/brand.js?v=20261207f"></script>
-  <script src="js/scene.js?v=20261207f"></script>
-  <script src="js/store.js?v=20261207f"></script>
-  <script src="js/vault.js?v=20261207f"></script>
-  <script src="js/rop-master.js?v=20261207f"></script>
-  <script src="js/model.js?v=20261207f"></script>
-  <script src="js/pass.js?v=20261207f"></script>
-  <script src="js/analisa.js?v=20261207f"></script>
-  <script src="js/register.js?v=20261207f"></script>
-  <script src="js/receive.js?v=20261207f"></script>
-  <script src="js/kembali.js?v=20261207f"></script>
-  <script src="js/fleet.js?v=20261207f"></script>
-  <script src="js/export.js?v=20261207f"></script>
-  <script src="js/rop.js?v=20261207f"></script>
-  <script src="js/gr.js?v=20261207f"></script>
-  <script src="js/rcvdocs.js?v=20261207f"></script>
-  <script src="js/terimagr.js?v=20261207f"></script>
-  <script src="js/angber-hitung.js?v=20261207f"></script>
-  <script src="js/angber-xlsx.js?v=20261207f"></script>
-  <script src="js/angber.js?v=20261207f"></script>
-  <script src="js/jadwal.js?v=20261207f"></script>
-  <script src="js/menu.js?v=20261207f"></script>
-  <script src="js/wpnb.js?v=20261207f"></script>
-  <script src="js/app.js?v=20261207f"></script>
+  <script src="js/parser.js?v=20261207g"></script>
+  <script src="js/search.js?v=20261207g"></script>
+  <script src="js/synonyms.js?v=20261207g"></script>
+  <script src="js/brand.js?v=20261207g"></script>
+  <script src="js/scene.js?v=20261207g"></script>
+  <script src="js/store.js?v=20261207g"></script>
+  <script src="js/vault.js?v=20261207g"></script>
+  <script src="js/rop-master.js?v=20261207g"></script>
+  <script src="js/model.js?v=20261207g"></script>
+  <script src="js/pass.js?v=20261207g"></script>
+  <script src="js/analisa.js?v=20261207g"></script>
+  <script src="js/register.js?v=20261207g"></script>
+  <script src="js/receive.js?v=20261207g"></script>
+  <script src="js/kembali.js?v=20261207g"></script>
+  <script src="js/fleet.js?v=20261207g"></script>
+  <script src="js/export.js?v=20261207g"></script>
+  <script src="js/rop.js?v=20261207g"></script>
+  <script src="js/gr.js?v=20261207g"></script>
+  <script src="js/rcvdocs.js?v=20261207g"></script>
+  <script src="js/terimagr.js?v=20261207g"></script>
+  <script src="js/angber-hitung.js?v=20261207g"></script>
+  <script src="js/angber-xlsx.js?v=20261207g"></script>
+  <script src="js/angber.js?v=20261207g"></script>
+  <script src="js/jadwal.js?v=20261207g"></script>
+  <script src="js/spbi.js?v=20261207g"></script>
+  <script src="js/menu.js?v=20261207g"></script>
+  <script src="js/wpnb.js?v=20261207g"></script>
+  <script src="js/app.js?v=20261207g"></script>
 </body>
 </html>

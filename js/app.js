@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261207f'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261207g'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -327,6 +327,7 @@
     'terima-riwayat': ['Riwayat Penerimaan', 'Penerimaan dari upload GR — buka, ubah & cetak ulang SP3, Pakta Integritas, LHPB, BASTB'],
     kembali: ['Pengembalian Material & Penitipan DC', 'BA Pengembalian Material (TKO B7-044) & BA Penitipan Material Direct Charge (Memo VP SCM 2230)'],
     'kembali-riwayat': ['Riwayat Pengembalian Material & Penitipan DC', 'Approval Gerald / Seto, tanda tangan otomatis, masa penitipan Direct Charge & export PDF'],
+    spbi: ['Monitoring BBM & Pelumas SPBI', 'Live stock tangki timbun (VHS), batas pengajuan SIKA, tren & forecast pemakaian BBM dan pelumas'],
     'angber-jadwal': ['Jadwal Angkutan Berat & Armada', 'Papan jadwal lifting operation & armada pengiriman — rencana, berjalan, terlambat, selesai'],
     'angber-kontrak': ['Monitoring Kontrak Angber', 'Pemakaian kontrak sewa alat & angkutan berat — serapan nilai kontrak, tagihan per bulan, per jenis armada & fungsi'],
     angber: ['Reservasi Armada', 'Angkutan Berat — Crane, Picker, Tronton, Trailer, Vacuum Truck & Forklift'],
@@ -379,6 +380,7 @@
     else if (r.name === 'terima-gr') tgrMod().render(view);
     else if (r.name === 'angber-kontrak') angberMod().render(view);
     else if (r.name === 'angber-jadwal') jadwalMod().render(view);
+    else if (r.name === 'spbi') spbiMod().render(view);
     else if (r.name === 'terima-riwayat') tgrMod().render(view, 'list');
     else if (r.name === 'kembali') retMod().renderForm();
     else if (r.name === 'kembali-riwayat') retMod().renderHistory();
@@ -1475,6 +1477,15 @@
     var n = s ? s.kritis + s.reorder : 0;
     b.textContent = n; b.classList.toggle('hidden', !n);
     b.title = s ? s.kritis + ' kritis · ' + s.reorder + ' re-order' : '';
+  }
+  var Spbi = null;
+  function spbiMod() {
+    if (!Spbi) Spbi = window.SpbiModule({
+      esc: esc, pass: passMod, toast: toast, ver: APP_VERSION, key: function () { return S.key; }, route: function () { return currentRoute().name; },
+      canEdit: function () { return !isLihat() && (isOwner() || canReceiving()); }, user: function () { return S.user ? S.user.name : ''; },
+      persist: function (fn, msg) { return passMod().atomic('data/spbi.js', 'MW_SPBI', 'Monitoring BBM & Pelumas SPBI', fn, msg + ' (' + S.user.name + ')'); }
+    });
+    return Spbi;
   }
   var Jadwal = null;
   function jadwalMod() {
