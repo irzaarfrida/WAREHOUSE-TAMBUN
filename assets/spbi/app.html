@@ -402,7 +402,8 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,monospace;
       <h3>Impor data (Excel / ZIP)</h3>
       <div class="drop" id="drop" style="margin-top:12px"><p style="margin:0 0 10px">Tarik file .xlsx atau .zip ke sini — boleh banyak sekaligus — atau</p><label class="btn pri" for="file" style="display:inline-flex;align-items:center">Pilih file</label><input type="file" id="file" accept=".xlsx,.xls,.zip" multiple hidden></div>
       <p class="msg" id="impMsg"></p>
-      <p class="small mute">Dibaca otomatis: <b>LAPORAN BA PEMAKAIAN BBM</b> dan <b>LAPORAN BA PELUMAS</b> (Excel asli) → <b>ditambahkan</b> ke data; BA dengan nomor yang sama menggantikan isinya, jadi tidak dobel. <b>Workbook monitoring</b> (mis. Data-BBM-Tambun…, Data-Pelumas-Tambun…, sheet 2a/2b/3a/1a/1b/Master) → <b>mengganti</b> bagian data yang ada di file itu. ZIP boleh berisi folder &amp; ZIP lagi; file selain Excel (PDF, gambar) dilewati.</p>
+      <button class="btn" id="impUndo" hidden style="margin-top:6px"></button>
+      <p class="small mute">Dibaca otomatis: <b>LAPORAN BA PEMAKAIAN BBM</b> dan <b>LAPORAN BA PELUMAS</b> (Excel asli) → <b>ditambahkan</b> ke data; BA dengan nomor yang sama menggantikan isinya, jadi tidak dobel. <b>Workbook data</b> (mis. Data-BBM-Tambun…, Data-Pelumas-Tambun…) → <b>digabung</b>: periode/transaksi yang ada di file diperbarui, data lama lainnya tetap tersimpan. ZIP boleh berisi folder &amp; ZIP lagi; file selain Excel (PDF, gambar) dilewati.</p>
     </div>
     <div class="panel">
       <h3>Cadangan JSON</h3>
@@ -1306,17 +1307,43 @@ function applyMonitoring(wb){
   const ih = rows('1b_Input_Harian');
   if (ih){ const daily = {}, tx = []; let d0 = S.params.start;
     ih.slice(4).forEach((r,i)=>{ const d = dateOf(r[0]) || addD(d0,i); const rec = num(r[2]); if (rec!=null) daily[d] = {rec}; [['spbi',3],['stt',4],['plan',5]].forEach(([k,j])=>{ const v = num(r[j]); if (v!=null) tx.push([d,k,UNK,'-','-',v]); }); });
-    S.daily = daily; S.tx = tx; done.push(tx.length+' entri harian (belum dirinci per fungsi)'); }
+    // gabung: hanya tanggal yang ada di file yang diganti, tanggal lain tetap
+    const days = new Set([...Object.keys(daily), ...tx.map(t=>t[0])]);
+    for (const d of days) delete S.daily[d];
+    Object.assign(S.daily, daily); S.tx = S.tx.filter(t=>!(days.has(t[0]) && t[2]===UNK)).concat(tx);
+    done.push(tx.length+' entri harian'); }
+  const pk = (y,m,p) => `${+y}|${+m}|${+p}`;
   const bd = rows('2a_Data_BBM');
-  if (bd){ S.bbm = bd.slice(4).filter(r=>num(r[0])&&num(r[1])&&num(r[2])&&r[6]!=null&&num(r[7])!=null).map(r=>[+r[0],+r[1],+r[2],String(r[3]||'Operasional'),String(r[4]||'-'),String(r[5]||'-'),String(r[6]),+r[7]].concat(typeof r[9]==='string'&&/^BA /.test(r[9])?[r[9].slice(3)]:[])); S.bbmBA = {}; done.push(S.bbm.length+' baris BBM'); }
+  if (bd){ const nr = bd.slice(4).filter(r=>num(r[0])&&num(r[1])&&num(r[2])&&r[6]!=null&&num(r[7])!=null).map(r=>[+r[0],+r[1],+r[2],String(r[3]||'Operasional'),String(r[4]||'-'),String(r[5]||'-'),String(r[6]),+r[7]].concat(typeof r[9]==='string'&&/^BA /.test(r[9])?[r[9].slice(3)]:[]));
+    // gabung per periode: periode yang ada di file diganti isinya, periode lain (data lama) tetap disimpan
+    const per = new Set(nr.map(r=>pk(r[0],r[1],r[2])));
+    const kept = S.bbm.filter(r=>!per.has(pk(r[0],r[1],r[2])));
+    S.bbm = kept.concat(nr);
+    for (const [t,e] of Object.entries(S.bbmBA||{})) if (per.has(pk(e.y,e.m,e.p))) delete S.bbmBA[t];
+    const allP = new Set(S.bbm.map(r=>pk(r[0],r[1],r[2])));
+    done.push(`${per.size} periode BBM dari file (${nr.length} baris); ${allP.size - per.size} periode lama tetap disimpan`); }
   const bh = rows('2b_Harga_BBM');
-  if (bh){ S.bbmPrice = bh.slice(4).filter(r=>num(r[0])&&num(r[1])&&num(r[2])).map(r=>[+r[0],+r[1],+r[2],num(r[3]),num(r[4])]); done.push(S.bbmPrice.length+' harga BBM'); }
+  if (bh){ const np = bh.slice(4).filter(r=>num(r[0])&&num(r[1])&&num(r[2])).map(r=>[+r[0],+r[1],+r[2],num(r[3]),num(r[4])]);
+    const per = new Set(np.map(r=>pk(r[0],r[1],r[2])));
+    S.bbmPrice = S.bbmPrice.filter(r=>!per.has(pk(r[0],r[1],r[2]))).concat(np).sort((a,b)=>(a[0]-b[0])||(a[1]-b[1])||(a[2]-b[2]));
+    done.push(np.length+' harga BBM'); }
   const ms = wb.Sheets['Master'];
-  if (ms){ const pr = []; for (let r=8;r<=22;r++){ const n = ms['E'+r]?.v; if (n) pr.push([String(n), num(ms['F'+r]?.v)||200]); } if (pr.length){ S.products = pr; done.push(pr.length+' jenis pelumas'); } }
+  if (ms){ let n = 0; for (let r=8;r<=22;r++){ const nm2 = ms['E'+r]?.v; if (!nm2) continue; const L = num(ms['F'+r]?.v)||200, ex = S.products.find(x=>x[0]===String(nm2));
+      if (ex) ex[1] = L; else S.products.push([String(nm2), L]); n++; }
+    if (n) done.push(n+' jenis pelumas'); }
   const ld = rows('3a_Data_Pelumas');
-  if (ld){ S.lub = ld.slice(4).map(r=>[dateOf(r[0]), r[3]==null?'':String(r[3]), r[4]==null?'':String(r[4]), num(r[5]), num(r[6]), num(r[7]), r[11]==null?'':String(r[11])]).filter(r=>r[0]&&r[2]&&r[3]!=null); S.lub.sort((a,b)=>a[0]<b[0]?-1:1); done.push(S.lub.length+' transaksi pelumas'); }
+  if (ld){ const nl = ld.slice(4).map(r=>[dateOf(r[0]), r[3]==null?'':String(r[3]), r[4]==null?'':String(r[4]), num(r[5]), num(r[6]), num(r[7]), r[11]==null?'':String(r[11])]).filter(r=>r[0]&&r[2]&&r[3]!=null);
+    // gabung: transaksi yang sama persis (atau dari BA yang sama) diganti, sisanya ditambahkan
+    const key = r => r.slice(0,6).join('|'), keys = new Set(nl.map(key));
+    const tags = new Set(nl.map(r=>(String(r[6]).match(/^BA \S+/)||[])[0]).filter(Boolean));
+    const before = S.lub.length;
+    S.lub = S.lub.filter(r=>!keys.has(key(r)) && !tags.has((String(r[6]||'').match(/^BA \S+/)||[])[0])).concat(nl).sort((a,b)=>a[0]<b[0]?-1:1);
+    done.push(`${nl.length} transaksi pelumas (total sekarang ${S.lub.length})`); }
   return done;
 }
+let UNDO = null; try { UNDO = localStorage.getItem('spbi-undo'); } catch(e){}
+function undoBtn(){ const b = $('#impUndo'); if (!b) return; let at = null; try { at = UNDO && JSON.parse(UNDO).at; } catch(e){}
+  b.hidden = !at; if (at) b.textContent = 'Batalkan impor terakhir (' + new Date(at).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) + ')'; }
 async function importAny(list){
   const msg = $('#impMsg'); msg.textContent = 'Memuat pembaca Excel…';
   try { await loadScript('../../vendor/xlsx.full.min.js'); } catch(e){ msg.textContent = 'Pembaca Excel gagal dimuat. Periksa koneksi lalu coba lagi.'; return; }
@@ -1337,10 +1364,13 @@ async function importAny(list){
     else if (/\.xlsx?$/i.test(f.name)) items.push({name: f.name, data: buf});
     else skipped.push(f.name); }
   if (!items.length){ msg.textContent = 'Tidak ada file Excel yang bisa dibaca' + (skipped.length ? ` (${skipped.length} file lain dilewati).` : '.'); return; }
+  const snap = JSON.stringify({at:new Date().toISOString(), S});
+  try { localStorage.setItem('spbi-undo', snap); } catch(e){} UNDO = snap;
+  if (S.sample){ S.bbm = []; S.bbmPrice = []; S.bbmBA = {}; S.lub = []; S.products = []; log.push('– Data contoh BBM & pelumas dikosongkan dulu (diganti data asli).'); }
   const mon = [], ba = [];
   for (const it of items){ let names = []; try { names = XLSX.read(it.data, {type:'array', bookSheets:true}).SheetNames; } catch(e){}
     (names.some(n => MON_SHEETS.includes(n)) ? mon : ba).push(it); }
-  for (const it of mon){ try { const done = applyMonitoring(XLSX.read(it.data, {type:'array'})); log.push(`✓ ${it.name}: ${done.join(', ')} (mengganti data bagian tersebut)`); } catch(e){ log.push(`✗ ${it.name}: ${e.message}`); } }
+  for (const it of mon){ try { const done = applyMonitoring(XLSX.read(it.data, {type:'array'})); log.push(`✓ ${it.name}: ${done.join(', ')} (digabung dengan data lama)`); } catch(e){ log.push(`✗ ${it.name}: ${e.message}`); } }
   ba.sort((a, b) => (/FIX/i.test(a.name) ? 1 : 0) - (/FIX/i.test(b.name) ? 1 : 0));   // versi FIX diproses terakhir → dipakai
   let k = 0;
   if (ba.length) log.push(...await BAI.run(ba, n => { k++; msg.textContent = `Memproses BA ${k}/${ba.length}: ${n}`; }));
@@ -1350,8 +1380,12 @@ async function importAny(list){
   if (nonBA.length > 3){ const rest = log.filter(l => !l.includes('bukan BA pemakaian')); log.length = 0; log.push(...rest, `– ${nonBA.length} file Excel bukan BA pemakaian (jurnal / LPPP / PSC) dilewati.`); }
   const ok = log.filter(l => l.startsWith('✓')).length, warn = log.filter(l => /^[⚠✗]/.test(l)).length;
   log.sort((x,y)=>(/^[⚠✗]/.test(y)?1:0)-(/^[⚠✗]/.test(x)?1:0));
+  undoBtn();
   msg.innerHTML = `<b>Selesai: ${ok} berhasil${warn ? `, ${warn} perlu dicek (paling atas)` : ''}.</b><br>` + log.map(esc).join('<br>');
 }
+undoBtn();
+$('#impUndo').addEventListener('click', () => { if (!UNDO) return; if (!confirm('Kembalikan data seperti sebelum impor terakhir?')) return;
+  try { const o = JSON.parse(UNDO); S = o.S; migrate(); save(); boot(); $('#impMsg').textContent = 'Data dikembalikan ke kondisi sebelum impor ' + new Date(o.at).toLocaleString('id-ID') + '.'; UNDO = null; try { localStorage.removeItem('spbi-undo'); } catch(e){} undoBtn(); } catch(e){ $('#impMsg').textContent = 'Gagal mengembalikan: ' + e.message; } });
 $('#file').addEventListener('change', e => { const f = [...e.target.files]; if (f.length) importAny(f).catch(err=>{ $('#impMsg').textContent = 'Gagal membaca file: ' + err.message; }); e.target.value=''; });
 const drop = $('#drop');
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('hov'); });
