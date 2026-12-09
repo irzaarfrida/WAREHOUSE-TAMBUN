@@ -396,13 +396,13 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,monospace;
 </style>
 <section class="view wrap" id="v-data" aria-labelledby="h-data">
   <div class="modebar"><div><h2 id="h-data">Impor & cadangan data</h2><p>Muat workbook Excel berisi data aktual, atau simpan/pulihkan seluruh data sebagai JSON.</p></div><a class="golink" href="#live">Ke dashboard →</a></div>
-  <p class="mute" style="max-width:80ch">Untuk menambah data rutin, pakai <b>Upload BA asli</b> di bawah. <b>Impor dari Excel</b> (format workbook monitoring) mengganti seluruh sheet yang ada di file — dipakai untuk memuat data awal. Semua data tersimpan terenkripsi di website dan dipakai bersama semua pengguna.</p>
+  <p class="mute" style="max-width:80ch">Cukup satu kotak impor: tarik file BA asli, workbook data, atau ZIP berisi keduanya. Semua data tersimpan terenkripsi di website dan dipakai bersama semua pengguna.</p>
   <div class="grid row2">
     <div class="panel">
-      <h3>Impor dari Excel</h3>
-      <div class="drop" id="drop" style="margin-top:12px"><p style="margin:0 0 10px">Tarik file .xlsx ke sini atau</p><label class="btn pri" for="file" style="display:inline-flex;align-items:center">Pilih file</label><input type="file" id="file" accept=".xlsx" hidden></div>
+      <h3>Impor data (Excel / ZIP)</h3>
+      <div class="drop" id="drop" style="margin-top:12px"><p style="margin:0 0 10px">Tarik file .xlsx atau .zip ke sini — boleh banyak sekaligus — atau</p><label class="btn pri" for="file" style="display:inline-flex;align-items:center">Pilih file</label><input type="file" id="file" accept=".xlsx,.xls,.zip" multiple hidden></div>
       <p class="msg" id="impMsg"></p>
-      <p class="small mute">Sheet yang dibaca: 1a_Parameter, 1b_Input_Harian, 2a_Data_BBM, 2b_Harga_BBM, 3a_Data_Pelumas, Master (isi per drum). Sheet yang tidak ada akan dilewati. Total harian dari 1b masuk sebagai entri "Belum dirinci"; rinci per fungsi/sub di halaman Live stock.</p>
+      <p class="small mute">Dibaca otomatis: <b>LAPORAN BA PEMAKAIAN BBM</b> dan <b>LAPORAN BA PELUMAS</b> (Excel asli) → <b>ditambahkan</b> ke data; BA dengan nomor yang sama menggantikan isinya, jadi tidak dobel. <b>Workbook monitoring</b> (mis. Data-BBM-Tambun…, Data-Pelumas-Tambun…, sheet 2a/2b/3a/1a/1b/Master) → <b>mengganti</b> bagian data yang ada di file itu. ZIP boleh berisi folder &amp; ZIP lagi; file selain Excel (PDF, gambar) dilewati.</p>
     </div>
     <div class="panel">
       <h3>Cadangan JSON</h3>
@@ -411,12 +411,6 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,monospace;
       <textarea id="jBox" style="margin-top:10px" placeholder="Tempel JSON di sini lalu klik Muat dari kotak" aria-label="JSON"></textarea>
       <p class="msg" id="jMsg"></p>
     </div>
-  </div>
-  <div class="panel" style="margin-top:16px">
-    <h3>Upload BA asli (BBM &amp; pelumas)</h3>
-    <p class="small mute" style="max-width:80ch">Unggah file Excel <b>LAPORAN BA PEMAKAIAN BBM</b> atau <b>LAPORAN BA PELUMAS</b> apa adanya — boleh beberapa file sekaligus. Periode, harga dasar, handling cost, dan pemakaian per equipment dibaca otomatis lalu <b>ditambahkan</b> ke data yang sudah ada. Data lain tidak terhapus; mengunggah ulang BA dengan nomor yang sama akan menggantikan isinya (tidak dobel).</p>
-    <div class="drop" id="baDrop" style="margin-top:12px"><p style="margin:0 0 10px">Tarik file BA (.xlsx) ke sini atau</p><label class="btn pri" for="baFile" style="display:inline-flex;align-items:center">Pilih file BA</label><input type="file" id="baFile" accept=".xlsx,.xls" multiple hidden></div>
-    <p class="msg" id="baMsg"></p>
   </div>
   <div class="panel" style="margin-top:16px">
     <h3>Ringkasan data saat ini</h3>
@@ -675,11 +669,13 @@ const BAI = (() => {
   const fungsiLub = u => { const U = u.toUpperCase(); return /\bRAM\b|RELIABILITY/.test(U)?'RAM':/PROD/.test(U)?'PROD':/WO|WS|WELL SERV/.test(U)?'WO / WS':/\bPE\b|PETROLEUM/.test(U)?'PE':/HSSE/.test(U)?'HSSE':/SCM|SUPPLY/.test(U)?'SCM':u; };
   const prodName = (nama, L) => { const base = nama.replace(/\s+MIN\b.*$/i,'').replace(/\s+DRUM.*$/i,'').trim(); const l = L || +(nama.match(/DRUM\s*(\d+)\s*L/i)||[])[1] || 200; return [`${base} (Drum ${l}L)`, l]; };
 
-  async function run(files){
+  async function run(files, prog){
     const log = [], touched = new Set();
     S.bbmBA = S.bbmBA || {};
     for (const file of files){
-      let wb; try { wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true}); } catch(e){ log.push(`✗ ${file.name}: tidak bisa dibaca (${e.message})`); continue; }
+      if (prog) prog(file.name);
+      await new Promise(r=>setTimeout(r,0));
+      let wb; try { wb = XLSX.read(file.data, {type:'array', cellDates:true}); } catch(e){ log.push(`✗ ${file.name}: tidak bisa dibaca (${e.message})`); continue; }
       const bbm = {}, lub = {hd:null, hc:null};
       for (const sn of wb.SheetNames){
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:null});
@@ -687,8 +683,13 @@ const BAI = (() => {
         if (head.includes('PEMAKAIAN PELUMAS')){ const L = lubSheet(rows); if (L) lub[L.kind==='HC'?'hc':'hd'] = L; continue; }
         if (!head.includes('PEMAKAIAN BBM')) continue;
         const I = bbmSheet(rows, sn); if (!I || !I.kind || !I.dates.length) continue;
-        const tag = tagOf(I.nomor) || ('FILE/'+file.name+'/'+sn); (bbm[tag] = bbm[tag] || {})[I.kind] = I;
+        const dd = I.dates[0], tag = (tagOf(I.nomor) || ('FILE/'+file.name+'/'+sn)) + `@${dd.getFullYear()}-${dd.getMonth()+1}-${dd.getDate()<=14?1:2}`; (bbm[tag] = bbm[tag] || {})[I.kind] = I;
       }
+      // lembar HC yang nomornya salah ketik: pasangkan ke lembar HD di file yang sama (periode, lingkup & volume sama)
+      const vol0 = I => I.items.reduce((t,x)=>t+(x[4]||0),0), per0 = I => { const d = I.dates[0]; return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()<=14?1:2}`; };
+      for (const [t, B2] of Object.entries(bbm)){ if (B2.HD || !B2.HC) continue;
+        const mate = Object.entries(bbm).find(([t2, X]) => t2!==t && X.HD && !X.HC && per0(X.HD)===per0(B2.HC) && scopeOf(X.HD.nomor)===scopeOf(B2.HC.nomor) && Math.abs(vol0(X.HD)-vol0(B2.HC))<1);
+        if (mate){ mate[1].HC = B2.HC; delete bbm[t]; } }
       let found = false;
       for (const [tag, B2] of Object.entries(bbm)){
         const I = B2.HD || B2.HC; if (!I) continue; found = true;
@@ -720,7 +721,7 @@ const BAI = (() => {
         S.lub.sort((a,b)=>a[0]<b[0]?-1:1);
         log.push(`✓ Pelumas ${tag.slice(3)}: ${n} transaksi, ${fmt(dr)} drum${replaced?' — menggantikan data BA yang sama':''}${lub.hd?'':' (tanpa lembar harga dasar)'}${lub.hc?'':' (tanpa lembar handling cost)'}`);
       }
-      if (!found) log.push(`✗ ${file.name}: tidak ditemukan lembar BA Pemakaian BBM / BA Pelumas`);
+      if (!found) log.push(`– ${file.name}: bukan BA pemakaian (mis. jurnal / LPPP / PSC), dilewati`);
     }
     // harga per periode: rata-rata tertimbang volume dari BA yang diunggah + data lama periode itu
     for (const key of touched){
@@ -740,19 +741,6 @@ const BAI = (() => {
   }
   return {run};
 })();
-async function importBA(files){
-  const msg = $('#baMsg'); msg.textContent = 'Memuat pembaca Excel…';
-  try { await loadScript('../../vendor/xlsx.full.min.js'); } catch(e){ msg.textContent = 'Pembaca Excel gagal dimuat. Periksa koneksi lalu coba lagi.'; return; }
-  msg.textContent = 'Membaca ' + files.length + ' file…';
-  const log = await BAI.run(files);
-  S.sample = false; save(); boot();
-  msg.innerHTML = log.map(esc).join('<br>');
-}
-$('#baFile').addEventListener('change', e => { const f = [...e.target.files]; if (f.length) importBA(f).catch(err=>{ $('#baMsg').textContent = 'Gagal membaca file: ' + err.message; }); e.target.value=''; });
-const baDrop = $('#baDrop');
-baDrop.addEventListener('dragover', e => { e.preventDefault(); baDrop.classList.add('hov'); });
-baDrop.addEventListener('dragleave', () => baDrop.classList.remove('hov'));
-baDrop.addEventListener('drop', e => { e.preventDefault(); baDrop.classList.remove('hov'); const f = [...e.dataTransfer.files].filter(x=>/\.xlsx?$/i.test(x.name)); if (f.length) importBA(f).catch(err=>{ $('#baMsg').textContent = 'Gagal membaca file: ' + err.message; }); });
 function dummy(){
   seed = 7;
   const bbm = [], bbmPrice = [];
@@ -1307,11 +1295,8 @@ function renderData(){
     + k('Jenis pelumas', fmt(S.products.length), 'isi per drum dari Master');
 }
 function loadScript(src){ return new Promise((ok,no)=>{ if (window.XLSX) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-async function importXlsx(file){
-  const msg = $('#impMsg'); msg.textContent = 'Memuat pembaca Excel…';
-  try { await loadScript('../../vendor/xlsx.full.min.js'); } catch(e){ msg.textContent = 'Pembaca Excel gagal dimuat. Periksa koneksi lalu coba lagi.'; return; }
-  msg.textContent = 'Membaca ' + file.name + '…';
-  const wb = XLSX.read(await file.arrayBuffer(), {type:'array'});
+const MON_SHEETS = ['1a_Parameter','1b_Input_Harian','2a_Data_BBM','2b_Harga_BBM','3a_Data_Pelumas','Master'];
+function applyMonitoring(wb){
   const rows = n => wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:null}) : null;
   const dateOf = v => { if (v==null||v==='') return null; if (typeof v==='number'){ const o = XLSX.SSF.parse_date_code(v); return o ? `${o.y}-${String(o.m).padStart(2,'0')}-${String(o.d).padStart(2,'0')}` : null; } const s = String(v).trim(); if (isoOK(s.slice(0,10))) return s.slice(0,10); const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); return m ? `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}` : null; };
   const done = [];
@@ -1330,18 +1315,48 @@ async function importXlsx(file){
   if (ms){ const pr = []; for (let r=8;r<=22;r++){ const n = ms['E'+r]?.v; if (n) pr.push([String(n), num(ms['F'+r]?.v)||200]); } if (pr.length){ S.products = pr; done.push(pr.length+' jenis pelumas'); } }
   const ld = rows('3a_Data_Pelumas');
   if (ld){ S.lub = ld.slice(4).map(r=>[dateOf(r[0]), r[3]==null?'':String(r[3]), r[4]==null?'':String(r[4]), num(r[5]), num(r[6]), num(r[7]), r[11]==null?'':String(r[11])]).filter(r=>r[0]&&r[2]&&r[3]!=null); S.lub.sort((a,b)=>a[0]<b[0]?-1:1); done.push(S.lub.length+' transaksi pelumas'); }
-  if (!done.length){
-    const txt = wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null}).slice(0,20).flat().join(' ')).join(' ').toUpperCase();
-    if (/PEMAKAIAN (BBM|PELUMAS)/.test(txt)){ msg.textContent = 'File ini BA asli — dibaca lewat Upload BA asli (ditambahkan ke data yang ada)…'; await importBA([file]); msg.textContent = 'File BA diproses — lihat hasilnya di kotak Upload BA asli di bawah.'; $('#baMsg').scrollIntoView({block:'center'}); return; }
-    msg.textContent = 'Tidak ada sheet yang dikenali di file ini (' + wb.SheetNames.join(', ') + '). Untuk data awal pakai Data-BBM-Tambun-2021-2026.xlsx; untuk file LAPORAN BA pakai kotak Upload BA asli.'; return; }
-  S.sample = false; save(); boot();
-  msg.textContent = 'Berhasil diimpor: ' + done.join(', ') + '.';
+  return done;
 }
-$('#file').addEventListener('change', e => { const f = e.target.files[0]; if (f) importXlsx(f).catch(err=>{ $('#impMsg').textContent = 'Gagal membaca file: ' + err.message; }); e.target.value=''; });
+async function importAny(list){
+  const msg = $('#impMsg'); msg.textContent = 'Memuat pembaca Excel…';
+  try { await loadScript('../../vendor/xlsx.full.min.js'); } catch(e){ msg.textContent = 'Pembaca Excel gagal dimuat. Periksa koneksi lalu coba lagi.'; return; }
+  const items = [], skipped = [], log = [];
+  const addZip = (buf, prefix) => {
+    let c; try { c = XLSX.CFB.read(buf, {type:'array'}); } catch(e){ log.push(`✗ ${prefix}: ZIP tidak bisa dibuka`); return; }
+    c.FullPaths.forEach((pth, i) => { const e = c.FileIndex[i]; if (!e || e.type !== 2 || !e.content || !e.size) return;
+      const name = pth.replace(/^Root Entry\//, ''), base = name.split('/').pop();
+      if (/^(~\$|\.)/.test(base) || name.includes('__MACOSX')) return;
+      const data = new Uint8Array(e.content);
+      if (/\.zip$/i.test(base)) addZip(data, prefix + base + ' › ');
+      else if (/\.xlsx?$/i.test(base)) items.push({name: prefix + name, data});
+      else skipped.push(base); });
+  };
+  msg.textContent = 'Membaca file…';
+  for (const f of list){ const buf = new Uint8Array(await f.arrayBuffer());
+    if (/\.zip$/i.test(f.name)) addZip(buf, f.name + ' › ');
+    else if (/\.xlsx?$/i.test(f.name)) items.push({name: f.name, data: buf});
+    else skipped.push(f.name); }
+  if (!items.length){ msg.textContent = 'Tidak ada file Excel yang bisa dibaca' + (skipped.length ? ` (${skipped.length} file lain dilewati).` : '.'); return; }
+  const mon = [], ba = [];
+  for (const it of items){ let names = []; try { names = XLSX.read(it.data, {type:'array', bookSheets:true}).SheetNames; } catch(e){}
+    (names.some(n => MON_SHEETS.includes(n)) ? mon : ba).push(it); }
+  for (const it of mon){ try { const done = applyMonitoring(XLSX.read(it.data, {type:'array'})); log.push(`✓ ${it.name}: ${done.join(', ')} (mengganti data bagian tersebut)`); } catch(e){ log.push(`✗ ${it.name}: ${e.message}`); } }
+  ba.sort((a, b) => (/FIX/i.test(a.name) ? 1 : 0) - (/FIX/i.test(b.name) ? 1 : 0));   // versi FIX diproses terakhir → dipakai
+  let k = 0;
+  if (ba.length) log.push(...await BAI.run(ba, n => { k++; msg.textContent = `Memproses BA ${k}/${ba.length}: ${n}`; }));
+  if (skipped.length) log.push(`– ${skipped.length} file bukan Excel dilewati (PDF/gambar/dll).`);
+  S.sample = false; save(); boot();
+  const nonBA = log.filter(l => l.includes('bukan BA pemakaian'));
+  if (nonBA.length > 3){ const rest = log.filter(l => !l.includes('bukan BA pemakaian')); log.length = 0; log.push(...rest, `– ${nonBA.length} file Excel bukan BA pemakaian (jurnal / LPPP / PSC) dilewati.`); }
+  const ok = log.filter(l => l.startsWith('✓')).length, warn = log.filter(l => /^[⚠✗]/.test(l)).length;
+  log.sort((x,y)=>(/^[⚠✗]/.test(y)?1:0)-(/^[⚠✗]/.test(x)?1:0));
+  msg.innerHTML = `<b>Selesai: ${ok} berhasil${warn ? `, ${warn} perlu dicek (paling atas)` : ''}.</b><br>` + log.map(esc).join('<br>');
+}
+$('#file').addEventListener('change', e => { const f = [...e.target.files]; if (f.length) importAny(f).catch(err=>{ $('#impMsg').textContent = 'Gagal membaca file: ' + err.message; }); e.target.value=''; });
 const drop = $('#drop');
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('hov'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('hov'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('hov'); const f = e.dataTransfer.files[0]; if (f) importXlsx(f).catch(err=>{ $('#impMsg').textContent = 'Gagal membaca file: ' + err.message; }); });
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('hov'); const f = [...e.dataTransfer.files]; if (f.length) importAny(f).catch(err=>{ $('#impMsg').textContent = 'Gagal membaca file: ' + err.message; }); });
 $('#jCopy').onclick = async () => { const t = JSON.stringify(S); $('#jBox').value = t; try { await navigator.clipboard.writeText(t); $('#jMsg').textContent = 'JSON disalin ke clipboard ('+fmt(t.length/1024)+' KB).'; } catch(e){ $('#jMsg').textContent = 'Clipboard tidak diizinkan; JSON ditampilkan di kotak, salin manual.'; } };
 $('#jLoad').onclick = () => { try { const o = JSON.parse($('#jBox').value); if (!o.params||!o.daily||!Array.isArray(o.bbm)||!Array.isArray(o.lub)) throw new Error('struktur tidak dikenali'); S = Object.assign(dummy(), o); if (!Array.isArray(o.tx)) S.tx = []; migrate(); save(); boot(); $('#jMsg').textContent='Data dimuat.'; } catch(e){ $('#jMsg').textContent = 'JSON tidak valid: '+e.message; } };
 $('#jReset').onclick = () => { if ($('#jReset').dataset.ok!=='1'){ $('#jReset').dataset.ok='1'; $('#jReset').textContent='Klik lagi untuk mengganti semua data'; setTimeout(()=>{ $('#jReset').dataset.ok=''; $('#jReset').textContent='Kembalikan data contoh'; },4000); return; } S = dummy(); migrate(); save(); boot(); $('#jReset').dataset.ok=''; $('#jReset').textContent='Kembalikan data contoh'; $('#jMsg').textContent='Data contoh dipulihkan.'; };
