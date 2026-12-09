@@ -1330,7 +1330,10 @@ async function importXlsx(file){
   if (ms){ const pr = []; for (let r=8;r<=22;r++){ const n = ms['E'+r]?.v; if (n) pr.push([String(n), num(ms['F'+r]?.v)||200]); } if (pr.length){ S.products = pr; done.push(pr.length+' jenis pelumas'); } }
   const ld = rows('3a_Data_Pelumas');
   if (ld){ S.lub = ld.slice(4).map(r=>[dateOf(r[0]), r[3]==null?'':String(r[3]), r[4]==null?'':String(r[4]), num(r[5]), num(r[6]), num(r[7]), r[11]==null?'':String(r[11])]).filter(r=>r[0]&&r[2]&&r[3]!=null); S.lub.sort((a,b)=>a[0]<b[0]?-1:1); done.push(S.lub.length+' transaksi pelumas'); }
-  if (!done.length){ msg.textContent = 'Tidak ada sheet yang dikenali di file ini.'; return; }
+  if (!done.length){
+    const txt = wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null}).slice(0,20).flat().join(' ')).join(' ').toUpperCase();
+    if (/PEMAKAIAN (BBM|PELUMAS)/.test(txt)){ msg.textContent = 'File ini BA asli — dibaca lewat Upload BA asli (ditambahkan ke data yang ada)…'; await importBA([file]); msg.textContent = 'File BA diproses — lihat hasilnya di kotak Upload BA asli di bawah.'; $('#baMsg').scrollIntoView({block:'center'}); return; }
+    msg.textContent = 'Tidak ada sheet yang dikenali di file ini (' + wb.SheetNames.join(', ') + '). Untuk data awal pakai Data-BBM-Tambun-2021-2026.xlsx; untuk file LAPORAN BA pakai kotak Upload BA asli.'; return; }
   S.sample = false; save(); boot();
   msg.textContent = 'Berhasil diimpor: ' + done.join(', ') + '.';
 }
