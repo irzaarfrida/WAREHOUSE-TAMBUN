@@ -264,7 +264,7 @@
     function rp(n) { return n == null ? '—' : 'Rp ' + nf0.format(Math.round(n)); }
     function fd(s) { if (!s) return '—'; var p = s.split('-'); return +p[2] + ' ' + BLN[+p[1] - 1] + ' ' + p[0]; }
     var cache = { key: null, R: null };
-    var ui = { tab: 'rutin', q: '', st: 'aktif', tier: '', limit: 200, sel: null, pq: '', pf: '' };
+    var ui = { tab: 'rutin', q: '', st: 'aktif', tier: '', limit: 200, sel: null, pq: '', pf: '' }; // pf (filter status) tidak ditampilkan lagi di Analisis Pergerakan Material
 
     function dataKey() { return S.idx ? [S.idx, S.ds && S.ds.oa && S.ds.oa.date].join('|') + (S.idx.builtAt || '') : ''; }
 
@@ -580,7 +580,7 @@
     function pickerHtml(R) {
       return '<div class="search-hero">' +
         '<div class="searchbox">' + SEARCH_SVG + '<input id="ropPick" autocomplete="off" spellcheck="false" placeholder="Cari KIMAP atau deskripsi — contoh: gauge 4-1/2" value="' + esc(ui.pq || '') + '"><span class="kbd">/</span></div>' +
-        '<div class="chips">' + PF.map(function (f) { return '<span class="chip-toggle' + (ui.pf === f[0] ? ' on' : '') + '" data-rop-pf="' + f[0] + '">' + f[1] + '</span>'; }).join('') +
+        '<div class="chips">' +
         '<span class="spacer"></span><span class="result-meta" id="ropMeta"></span></div>' +
         '<div class="small muted" style="margin-top:8px">' + dateLine(R) + '</div></div>';
     }
