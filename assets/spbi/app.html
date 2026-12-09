@@ -199,6 +199,7 @@ details.panel>summary{cursor:pointer;font-weight:700;font-family:"Plus Jakarta S
     <div class="ctl">
       <label>Dari<span style="display:flex;gap:6px"><select id="b-fy"></select><select id="b-fm"></select><select id="b-fp"><option value="1">P1</option><option value="2">P2</option></select></span></label>
       <label>Sampai<span style="display:flex;gap:6px"><select id="b-ty"></select><select id="b-tm"></select><select id="b-tp"><option value="1">P1</option><option value="2">P2</option></select></span></label>
+      <label>Kategori<select id="b-c"><option value="Operasional" selected>Operasional</option><option value="Investasi">Investasi (drilling / WO)</option><option value="">Semua</option></select></label>
       <label>Fungsi<select id="b-f"></select></label>
       <label>Kelompok<select id="b-k"></select></label>
       <label>Equipment<select id="b-s"></select></label>
@@ -395,7 +396,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,monospace;
 </style>
 <section class="view wrap" id="v-data" aria-labelledby="h-data">
   <div class="modebar"><div><h2 id="h-data">Impor & cadangan data</h2><p>Muat workbook Excel berisi data aktual, atau simpan/pulihkan seluruh data sebagai JSON.</p></div><a class="golink" href="#live">Ke dashboard →</a></div>
-  <p class="mute" style="max-width:70ch">Halaman ini membaca langsung workbook <b>Live_Stock_Monitoring_BBM_SPBI.xlsx</b>. Unggah file yang sudah diisi data aktual, dan semua dashboard akan memakai data itu. Data hanya tersimpan di browser Anda dan tidak dikirim ke mana pun.</p>
+  <p class="mute" style="max-width:80ch">Untuk menambah data rutin, pakai <b>Upload BA asli</b> di bawah. <b>Impor dari Excel</b> (format workbook monitoring) mengganti seluruh sheet yang ada di file — dipakai untuk memuat data awal. Semua data tersimpan terenkripsi di website dan dipakai bersama semua pengguna.</p>
   <div class="grid row2">
     <div class="panel">
       <h3>Impor dari Excel</h3>
@@ -410,6 +411,12 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,monospace;
       <textarea id="jBox" style="margin-top:10px" placeholder="Tempel JSON di sini lalu klik Muat dari kotak" aria-label="JSON"></textarea>
       <p class="msg" id="jMsg"></p>
     </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>Upload BA asli (BBM &amp; pelumas)</h3>
+    <p class="small mute" style="max-width:80ch">Unggah file Excel <b>LAPORAN BA PEMAKAIAN BBM</b> atau <b>LAPORAN BA PELUMAS</b> apa adanya — boleh beberapa file sekaligus. Periode, harga dasar, handling cost, dan pemakaian per equipment dibaca otomatis lalu <b>ditambahkan</b> ke data yang sudah ada. Data lain tidak terhapus; mengunggah ulang BA dengan nomor yang sama akan menggantikan isinya (tidak dobel).</p>
+    <div class="drop" id="baDrop" style="margin-top:12px"><p style="margin:0 0 10px">Tarik file BA (.xlsx) ke sini atau</p><label class="btn pri" for="baFile" style="display:inline-flex;align-items:center">Pilih file BA</label><input type="file" id="baFile" accept=".xlsx,.xls" multiple hidden></div>
+    <p class="msg" id="baMsg"></p>
   </div>
   <div class="panel" style="margin-top:16px">
     <h3>Ringkasan data saat ini</h3>
@@ -463,7 +470,7 @@ function label(laju, thr){
 }
 function halves(vals, thr){
   const n = vals.length, h = Math.floor(n/2);
-  const a = avg(vals.slice(0,h).map(v=>v||0)), b = avg(vals.slice(h).map(v=>v||0));
+  const a = avg(vals.slice(0,h)), b = avg(vals.slice(h));
   const tot = sum(vals);
   if (!tot) return {chg:null, lab:{t:'–', c:'none'}};
   if (!a) return {chg:null, lab:{t:'▲ Naik (baru)', c:'up'}};
@@ -474,7 +481,7 @@ const chip = l => `<span class="chip ${l.c}">${esc(l.t)}</span>`;
 function spark(vals, color){
   const n = vals.length; if (!n) return '';
   const mx = Math.max(1, ...vals.map(v=>v||0));
-  const pts = vals.map((v,i)=>`${(n<2?50:i/(n-1)*100).toFixed(1)},${(26-(v||0)/mx*22).toFixed(1)}`).join(' ');
+  const pts = vals.map((v,i)=>v==null?null:`${(n<2?50:i/(n-1)*100).toFixed(1)},${(26-(v||0)/mx*22).toFixed(1)}`).filter(Boolean).join(' ');
   return `<svg width="110" height="28" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color||'var(--blue)'}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
@@ -561,6 +568,191 @@ function normEq(f, g, e){
   return [f, g, e];
 }
 for (const r of REF){ const [f,g,e] = normEq(r[1],r[2],r[3]); r[2]=g; r[3]=e; }
+/* ---------------- Impor BA asli (Excel BA Pemakaian BBM / BA Pelumas) ---------------- */
+const BAI = (() => {
+  const str = v => v==null ? '' : String(v).trim();
+  const nm = v => { if (typeof v==='number' && isFinite(v)) return v; if (typeof v==='string'){ let t=v.trim().replace(/\s/g,''); if (!/^-?[\d.,]+$/.test(t)) return null; if ((t.match(/,/g)||[]).length===1 && !t.includes('.')) t=t.replace(',','.'); else t=t.replace(/,/g,''); const n=+t; return isFinite(n)?n:null; } return null; };
+  const isD = v => v instanceof Date && !isNaN(v);
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const tagOf = nom => str(nom).toUpperCase().replace(/^NOMOR\s*:?/,'').replace(/\s/g,'').replace(/\/H[DCF]\//,'/');
+  const FMAP = [[/\(EPT\)|EXPLORATION|ASSET 3|EKSPLOITASI/,'EPT'],[/\(SCM\)|SUPPLY CHAIN/,'SCM'],[/\(HR\)|HUMAN RES/,'HR'],[/\(HSSE\)|HEALTH/,'HSSE'],[/\(RAM\)|RELIABILITY/,'RAM'],[/\(PROD\)|PRODUCTION/,'PROD'],[/WO\s*\/\s*WS|WORK\s*OVER/,'WO / WS'],[/\(\s*PE\s*\)|PETROLEUM/,'PE'],[/\(GS\)|GENERAL SUPPORT/,'GS'],[/\(ICT\)/,'ICT']];
+  const LOCS = new Set(['tambun','klayan','mundu','pusat','jatibarang','cirebon','jakarta','subang','zona 7','regional']);
+  const kelName = t => { const u = t.toUpperCase().trim();
+    if (u.includes('KRP')||u.includes('KENDARAAN RINGAN')) return 'KRP';
+    if (u.includes('ANGRING')||u.includes('ANGKUTAN RINGAN')||u.includes('ANGBER')) return 'Angring & Angber';
+    if (u.includes('POMPA AIR')||u.includes('FIRE PUMP')) return 'Fire Pump / Pompa Air';
+    if (u.includes('GENSET')||u.includes('ENGINE')) return 'Engine / Genset';
+    if (u.includes('ESP')) return 'Pompa ESP';
+    if (u.startsWith('OPERATION')||u==='OPERASI') return 'Operation';
+    return t.trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()); };
+  const fungsiOf = u => { if (u.includes('SUB TOTAL')) return null; for (const [re,f] of FMAP) if (re.test(u)) return f; return null; };
+  function clean(n){
+    n = String(n).replace(/\s+/g,' ').trim().replace(/\(\s*/g,'(').replace(/\s*\)/g,')').replace(/\s*\/\s*/g,' / ');
+    n = n.replace(/(\w)\s*-\s*(\w)/g,'$1 $2').replace(/^(MB|HGD)\s+(\d)$/,'$1 0$2').replace(/^(MB|HGD)\s+(\d)\s/,'$1 0$2 ');
+    return n.replace(/^(?:RIG|Rig) ADI 0?(\d+)/, (_,d)=>'Rig ADI '+(+d));
+  }
+  function well(n){
+    n = clean(n).replace(/\s*\((?:IMECO|AJLS|RIG HARMAND)\)/ig,'').replace(' / ST',' ST');
+    let m = n.match(/^TBN (\d+) \/ ([A-Z])$/); if (m) n = `TBN ${m[2]} / ${m[1]}`;
+    m = n.match(/^TBN ([A-Z]) (\d+)$/); if (m) n = `TBN ${m[1]} / ${m[2]}`;
+    return n;
+  }
+  function normOps(f, k, loc, name){
+    let n = clean(name); const U = n.toUpperCase();
+    if (f==='WO / WS' && U.replace(/\s/g,'')==='WO/WS') n = 'WO / WS';
+    if (k==='KRP') return ['KRP', 'KRP '+(loc||'Tambun')+' '+n];
+    if (k==='Angring & Angber') return [k, 'Angring & Angber '+n];
+    if (f==='PROD' && k==='Operation'){
+      if (U.includes('ACCUFLOW')||U.includes('MMFM')){ const d = U.match(/449|450/); if (d) n = 'Accuflow '+d[0]+' (MMFM)'; }
+      else if (U.includes('EPF')||U.includes('EPS PSI')) n = U.includes('EPN') ? 'EPF PSI (EPN 01)' : U.includes('PIN') ? 'EPF PSI (PIN 001)' : 'EPF PSI (HGD)';
+      else if (/STO/.test(U) && !U.includes('GENSET')) n = 'STO 06';
+      else if (U.startsWith('UNIT GENSET')) n = 'Genset '+n.slice(12).trim();
+    }
+    if (f==='WO / WS' && U.includes('PDSI')){ const w = U.match(/(PD[LM]) ?(\d+)/); if (w) n = `Rig PDSI (${w[1]} ${w[2]})`; }
+    if (/^RIG /i.test(n)) n = 'Rig '+n.slice(4);
+    if (f==='WO / WS' && U.startsWith('JNG')) n = 'JNG 04';
+    if (!n.startsWith('Accuflow') && !n.startsWith('EPF') && !n.startsWith('Genset') && !n.startsWith('Rig PDSI')) n = well(n);
+    if (k==='Engine / Genset') n = n.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace('Mpp','MPP');
+    return [k, n];
+  }
+  function bbmSheet(rows, sheetName){
+    const info = {kind:null, product:null, price:null, nomor:'', dates:[], items:[], total:null};
+    for (const r of rows.slice(0,30)) r.forEach((c,i)=>{ const t = str(c).toUpperCase(); if (!t) return;
+      if (t.startsWith('NOMOR')) info.nomor = str(c);
+      if (t.includes('REKAPITULASI')){ if (t.includes('HARGA DASAR')) info.kind='HD'; else if (t.includes('HANDLING')) info.kind='HC'; }
+      if (t.startsWith('PRODUK')) info.product = r.slice(i+1).map(str).find(x=>x&&x!==':')||null;
+      if ((t.startsWith('HARGA')||t.startsWith('HANDLING COST')) && !t.includes('TOTAL') && info.price==null){ const v = r.slice(i+1).map(nm).find(x=>x!=null); if (v!=null) info.price = v; } });
+    const sn = sheetName.toUpperCase().replace(/\s/g,''); if (sn.includes('(HD')) info.kind='HD'; else if (sn.includes('(HC')||sn.includes('(HF')) info.kind='HC';
+    let jcol = null, drow = null;
+    rows.slice(0,35).forEach((r,ri)=>{ r.forEach((c,ci)=>{ if (str(c).toUpperCase()==='JUMLAH' && jcol==null) jcol = ci; }); const ds = r.filter(isD); if (ds.length>=5 && drow==null){ drow = ri; info.dates = ds; } });
+    if (drow==null) return null;
+    let fungsi = null, kel = null, loc = null;
+    for (const r of rows.slice(drow+1)){
+      const texts = [], nums = [];
+      r.forEach((c,ci)=>{ if (typeof c==='string' && c.trim()) texts.push([ci,c.trim()]); else if (typeof c==='number') nums.push([ci,c]); });
+      if (!texts.length && !nums.length) continue;
+      const J = texts.map(t=>t[1]).join(' ').toUpperCase();
+      const jv = () => (jcol!=null && typeof r[jcol]==='number') ? r[jcol] : (nums.length ? nums[nums.length-1][1] : null);
+      if (J.includes('TOTAL OPERASIONAL')){ info.total = jv(); continue; }
+      if (J.startsWith('TOTAL') && !J.includes('HARGA') && !J.includes('NILAI')){ if (info.total==null) info.total = jv(); continue; }
+      if (J.includes('TOTAL HARGA') || J.includes('NILAI')) break;
+      if (J.includes('SUB TOTAL') || J.includes('SUBTOTAL')) continue;
+      if (texts.length && !nums.length){
+        const t0 = texts[0][1];
+        if (texts.length>=2 && /^[A-H]$/.test(t0)){ kel = kelName(texts[1][1]); loc = null; continue; }
+        const f = fungsiOf(J); if (f && J.length>6){ fungsi = f; kel = null; loc = null; continue; }
+        if (texts.length===1 && LOCS.has(t0.toLowerCase())){ loc = t0[0].toUpperCase()+t0.slice(1).toLowerCase(); continue; }
+        if (texts.length===1 && kel==null && t0.length>3){ kel = kelName(t0); continue; }
+        continue;
+      }
+      const nameT = texts.find(t=>jcol==null || t[0]<jcol); if (!nameT) continue;
+      const v = jv(); if (v==null) continue;
+      info.items.push([fungsi||'?', kel||'-', loc, nameT[1], v]);
+    }
+    return info;
+  }
+  const scopeOf = nom => { const p = str(nom).toUpperCase().split('/').map(s=>s.trim()); return p.length>4 ? p[3].replace(/\s+/g,' ') : 'OPS'; };
+  const catOf = sc => sc==='OPS' ? 'OPS' : (sc.includes('EPT')||sc.includes('ASSET')) ? 'EPT' : sc.startsWith('WO') ? 'WO' : 'DRL';
+  function lubSheet(rows){
+    let nomor = '', hr = -1, kind = null; const col = {};
+    rows.slice(0,30).forEach(r=>r.forEach(c=>{ const t = str(c).toUpperCase(); if (t.startsWith('NOMOR')) nomor = str(c); if (t.includes('REKAPITULASI')) kind = t.includes('HANDLING') ? 'HC' : 'HD'; }));
+    rows.forEach((r,ri)=>{ if (hr<0 && r.some(c=>str(c).toUpperCase()==='NAMA PELUMAS')) hr = ri; });
+    if (hr<0) return null;
+    rows[hr].forEach((c,ci)=>{ const t = str(c).toUpperCase().replace(/\s+/g,' ');
+      if (t==='USER') col.user=ci; else if (t.startsWith('WBS')) col.cc=ci; else if (t==='NAMA PELUMAS') col.nama=ci; else if (t==='KIMAP') col.kimap=ci;
+      else if (t.startsWith('HARGA')) col.harga=ci; else if (t.startsWith('LITER')) col.liter=ci; else if (t.startsWith('HANDLING')) col.hc=ci; else if (t==='JUMLAH') col.jml=ci; });
+    const dmap = {}; let dr = hr;
+    for (let k=hr+1;k<=hr+4 && k<rows.length;k++) rows[k].forEach((c,ci)=>{ if (isD(c)){ dmap[ci] = iso(c); dr = Math.max(dr,k); } });
+    const dcols = Object.keys(dmap).map(Number).sort((a,b)=>a-b);
+    const items = [];
+    for (const r of rows.slice(dr+1)){
+      const nama = str(r[col.nama]); if (!nama || /TOTAL/i.test(nama) || typeof r[col.jml]!=='number') continue;
+      const q = []; for (let ci=(dcols[0]??col.jml)-1; ci<col.jml; ci++){ const v = r[ci]; if (typeof v==='number' && v>0){ const dc = dcols.filter(d=>d<=ci).pop() ?? dcols[0]; q.push([dmap[dc], v]); } }
+      items.push({nama, user:str(r[col.user]), cc:str(r[col.cc]), kimap:str(r[col.kimap]), harga:nm(r[col.harga]), liter:nm(r[col.liter]), hc:nm(r[col.hc]), jml:r[col.jml], q});
+    }
+    return {nomor, kind, items};
+  }
+  const fungsiLub = u => { const U = u.toUpperCase(); return /\bRAM\b|RELIABILITY/.test(U)?'RAM':/PROD/.test(U)?'PROD':/WO|WS|WELL SERV/.test(U)?'WO / WS':/\bPE\b|PETROLEUM/.test(U)?'PE':/HSSE/.test(U)?'HSSE':/SCM|SUPPLY/.test(U)?'SCM':u; };
+  const prodName = (nama, L) => { const base = nama.replace(/\s+MIN\b.*$/i,'').replace(/\s+DRUM.*$/i,'').trim(); const l = L || +(nama.match(/DRUM\s*(\d+)\s*L/i)||[])[1] || 200; return [`${base} (Drum ${l}L)`, l]; };
+
+  async function run(files){
+    const log = [], touched = new Set();
+    S.bbmBA = S.bbmBA || {};
+    for (const file of files){
+      let wb; try { wb = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true}); } catch(e){ log.push(`✗ ${file.name}: tidak bisa dibaca (${e.message})`); continue; }
+      const bbm = {}, lub = {hd:null, hc:null};
+      for (const sn of wb.SheetNames){
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:null});
+        const head = rows.slice(0,20).flat().map(str).join(' ').toUpperCase();
+        if (head.includes('PEMAKAIAN PELUMAS')){ const L = lubSheet(rows); if (L) lub[L.kind==='HC'?'hc':'hd'] = L; continue; }
+        if (!head.includes('PEMAKAIAN BBM')) continue;
+        const I = bbmSheet(rows, sn); if (!I || !I.kind || !I.dates.length) continue;
+        const tag = tagOf(I.nomor) || ('FILE/'+file.name+'/'+sn); (bbm[tag] = bbm[tag] || {})[I.kind] = I;
+      }
+      let found = false;
+      for (const [tag, B2] of Object.entries(bbm)){
+        const I = B2.HD || B2.HC; if (!I) continue; found = true;
+        const d0 = I.dates[0], y = d0.getFullYear(), m = d0.getMonth()+1, p = d0.getDate()<=14 ? 1 : 2;
+        const cat = catOf(scopeOf(I.nomor)); const vol = I.items.reduce((s,x)=>s+(x[4]||0),0);
+        const before = S.bbm.length; S.bbm = S.bbm.filter(r=>r[8]!==tag); const replaced = before - S.bbm.length;
+        for (const [f,k,loc,name,v] of I.items){ if (!v) continue;
+          let row;
+          if (cat==='OPS'){ const [k2,eq] = normOps(f,k,loc,name); row = [y,m,p,'Operasional',f,k2,eq,v]; }
+          else if (cat==='EPT') row = [y,m,p,'Operasional','EPT','Asset 3 (EPT)',well(name),v];
+          else if (cat==='WO') row = [y,m,p,'Investasi','WO','Workover (Investasi)',well(name),v];
+          else row = [y,m,p,'Investasi','Drilling','Drilling (Investasi)',well(name),v];
+          S.bbm.push([...row, tag]); }
+        S.bbmBA[tag] = {y,m,p,vol, hd:B2.HD?B2.HD.price:null, hc:B2.HC?B2.HC.price:null, prod:I.product||''};
+        touched.add(`${y}|${m}|${p}`);
+        const ok = I.total==null || Math.abs(I.total-vol)<1;
+        log.push(`${ok?'✓':'⚠'} BBM ${MON[m-1]}-${String(y).slice(2)} P${p} · ${tag}: ${fmt(vol)} L${cat!=='OPS'&&cat!=='EPT'?' (investasi)':''}${replaced?' — menggantikan data BA yang sama':''}${ok?'':` — tidak sama dengan total BA ${fmt(I.total)} L, cek file`}`);
+      }
+      if (lub.hd || lub.hc){
+        found = true; const L = lub.hd || lub.hc, tag = 'BA '+tagOf(L.nomor);
+        const hcBy = {}; (lub.hc?lub.hc.items:[]).forEach(x=>{ hcBy[x.nama+'|'+x.kimap] = x; });
+        const before = S.lub.length; S.lub = S.lub.filter(r=>!(String(r[6]||'')===tag || String(r[6]||'').startsWith(tag+' '))); const replaced = before - S.lub.length;
+        let n = 0, dr = 0;
+        for (const it of (lub.hd||lub.hc).items){
+          const h = hcBy[it.nama+'|'+it.kimap] || it; const [prod, l] = prodName(it.nama, h.liter);
+          if (!S.products.some(x=>x[0]===prod)) S.products.push([prod, l]);
+          for (const [d,q] of it.q){ S.lub.push([d, fungsiLub(it.user), prod, q, lub.hd?it.harga:null, h.hc??null, `${tag} · ${it.user} · ${it.cc} · KIMAP ${it.kimap}`]); n++; dr += q; }
+        }
+        S.lub.sort((a,b)=>a[0]<b[0]?-1:1);
+        log.push(`✓ Pelumas ${tag.slice(3)}: ${n} transaksi, ${fmt(dr)} drum${replaced?' — menggantikan data BA yang sama':''}${lub.hd?'':' (tanpa lembar harga dasar)'}${lub.hc?'':' (tanpa lembar handling cost)'}`);
+      }
+      if (!found) log.push(`✗ ${file.name}: tidak ditemukan lembar BA Pemakaian BBM / BA Pelumas`);
+    }
+    // harga per periode: rata-rata tertimbang volume dari BA yang diunggah + data lama periode itu
+    for (const key of touched){
+      const [y,m,p] = key.split('|').map(Number);
+      const ents = Object.entries(S.bbmBA).filter(([,e])=>e.y===y&&e.m===m&&e.p===p);
+      const tags = new Set(ents.map(([t])=>t));
+      const legacy = S.bbm.filter(r=>+r[0]===y&&+r[1]===m&&+r[2]===p&&!tags.has(r[8])).reduce((s,r)=>s+(+r[7]||0),0);
+      const old = S.bbmPrice.find(r=>+r[0]===y&&+r[1]===m&&+r[2]===p);
+      let vh=0, wh=0, vc=0, wc=0;
+      for (const [,e] of ents){ if (e.hd!=null){ vh+=e.vol; wh+=e.vol*e.hd; } if (e.hc!=null){ vc+=e.vol; wc+=e.vol*e.hc; } }
+      if (old && legacy>0){ if (old[3]!=null){ vh+=legacy; wh+=legacy*old[3]; } if (old[4]!=null){ vc+=legacy; wc+=legacy*old[4]; } }
+      const row = [y,m,p, vh?Math.round(wh/vh*100)/100:(old?old[3]:null), vc?Math.round(wc/vc*100)/100:(old?old[4]:null)];
+      S.bbmPrice = S.bbmPrice.filter(r=>!(+r[0]===y&&+r[1]===m&&+r[2]===p)); S.bbmPrice.push(row);
+    }
+    S.bbmPrice.sort((a,b)=>(a[0]-b[0])||(a[1]-b[1])||(a[2]-b[2]));
+    return log;
+  }
+  return {run};
+})();
+async function importBA(files){
+  const msg = $('#baMsg'); msg.textContent = 'Memuat pembaca Excel…';
+  try { await loadScript('../../vendor/xlsx.full.min.js'); } catch(e){ msg.textContent = 'Pembaca Excel gagal dimuat. Periksa koneksi lalu coba lagi.'; return; }
+  msg.textContent = 'Membaca ' + files.length + ' file…';
+  const log = await BAI.run(files);
+  S.sample = false; save(); boot();
+  msg.innerHTML = log.map(esc).join('<br>');
+}
+$('#baFile').addEventListener('change', e => { const f = [...e.target.files]; if (f.length) importBA(f).catch(err=>{ $('#baMsg').textContent = 'Gagal membaca file: ' + err.message; }); e.target.value=''; });
+const baDrop = $('#baDrop');
+baDrop.addEventListener('dragover', e => { e.preventDefault(); baDrop.classList.add('hov'); });
+baDrop.addEventListener('dragleave', () => baDrop.classList.remove('hov'));
+baDrop.addEventListener('drop', e => { e.preventDefault(); baDrop.classList.remove('hov'); const f = [...e.dataTransfer.files].filter(x=>/\.xlsx?$/i.test(x.name)); if (f.length) importBA(f).catch(err=>{ $('#baMsg').textContent = 'Gagal membaca file: ' + err.message; }); });
 function dummy(){
   seed = 7;
   const bbm = [], bbmPrice = [];
@@ -892,7 +1084,7 @@ function bbmIndex(){
     const key = f+'|'+g+'|'+s; if (!subs.has(key)) subs.set(key,{k:((S.master||[]).find(r=>r[1]===f&&r[2]===g&&r[3]===s)||['Operasional'])[0],f,g,s,key});
     const a = agg.get(key)||new Map(); a.set(i,(a.get(i)||0)+(Number(v)||0)); agg.set(key,a); derived.add(i); maxI = Math.max(maxI,i); minI = Math.min(minI,i);
   }
-  B = {subs:[...subs.values()], agg, price, derived:[...derived].sort((a,b)=>a-b), maxI: maxI||1, minI: minI===1e9?1:minI};
+  B = {subs:[...subs.values()], agg, price, derived:[...derived].sort((a,b)=>a-b), maxI: maxI||1, minI: minI===1e9?1:minI, have:new Set([...have, ...derived])};
 }
 function fillSel(el, opts, keep){ const cur = keep ?? el.value; el.innerHTML = opts.map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(''); if (opts.some(o=>String(o[0])===String(cur))) el.value = cur; }
 function bbmSetup(){
@@ -905,11 +1097,12 @@ function bbmSetup(){
   $('#b-fy').value = s.y; $('#b-fm').value = s.m; $('#b-fp').value = s.p; $('#b-ty').value = e.y; $('#b-tm').value = e.m; $('#b-tp').value = e.p;
   cascadeB(true);
 }
+const KS = () => { const c = $('#b-c').value; return B.subs.filter(x=>!c||x.k===c); };
 function cascadeB(reset){
   const f = reset ? '' : $('#b-f').value, k = reset ? '' : $('#b-k').value;
   const uniq = a => [...new Set(a)];
-  fillSel($('#b-f'), [['','Semua fungsi'], ...uniq(B.subs.map(x=>x.f)).map(x=>[x,x])], reset?'':undefined);
-  const sf = B.subs.filter(x=>!f||x.f===f);
+  fillSel($('#b-f'), [['','Semua fungsi'], ...uniq(KS().map(x=>x.f)).map(x=>[x,x])], reset?'':undefined);
+  const sf = KS().filter(x=>!f||x.f===f);
   fillSel($('#b-k'), [['','Semua kelompok'], ...uniq(sf.map(x=>x.g)).map(x=>[x,x])], reset?'':undefined);
   const sk = sf.filter(x=>!$('#b-k').value||x.g===$('#b-k').value);
   fillSel($('#b-s'), [['','Semua equipment'], ...uniq(sk.map(x=>x.s)).map(x=>[x,x])], reset?'':undefined);
@@ -919,18 +1112,19 @@ function renderBBM(){
   const s0 = bIdx(+$('#b-fy').value, +$('#b-fm').value, +$('#b-fp').value), e0 = bIdx(+$('#b-ty').value, +$('#b-tm').value, +$('#b-tp').value);
   const s = Math.min(s0,e0), e = Math.max(s0,e0), thr = +$('#b-thr').value;
   const f = $('#b-f').value, g = $('#b-k').value, sb = $('#b-s').value;
-  const sel = B.subs.filter(x=>(!f||x.f===f)&&(!g||x.g===g)&&(!sb||x.s===sb));
+  const sel = KS().filter(x=>(!f||x.f===f)&&(!g||x.g===g)&&(!sb||x.s===sb));
   const idxs = []; for (let i=s;i<=e;i++) idxs.push(i);
-  const ser = list => idxs.map(i=>sum(list.map(x=>B.agg.get(x.key)?.get(i)||0)));
+  const ser = list => idxs.map(i=>B.have.has(i) ? sum(list.map(x=>B.agg.get(x.key)?.get(i)||0)) : null);
+  const gaps = idxs.filter(i=>!B.have.has(i));
   const vals = ser(sel), T = trend(vals), lab = label(T.laju, thr), H = halves(vals, thr);
-  const scope = [f,g,sb].filter(Boolean).join(' · ') || 'seluruh fungsi';
-  $('#bDer').textContent = B.derived.length ? `Periode ${B.derived.map(bLab).join(', ')} diambil dari rincian input harian live stock (periode yang sudah selesai dan belum ada di data BBM).` : '';
+  const cat = $('#b-c').value, scope = ([f,g,sb].filter(Boolean).join(' · ') || 'seluruh fungsi') + (cat ? ` (${cat.toLowerCase()})` : '');
+  $('#bDer').textContent = (B.derived.length ? `Periode ${B.derived.map(bLab).join(', ')} diambil dari rincian input harian live stock (periode yang sudah selesai dan belum ada di data BBM). ` : '') + (gaps.length ? `Belum ada data BA untuk ${gaps.length} periode di rentang ini (${gaps.map(bLab).join(', ')}): ditampilkan sebagai celah, tidak dihitung nol.` : '');
   $('#h-bbm').innerHTML = `Pemakaian BBM ${esc(scope)}, <span class="num">${esc(bLab(s))}</span> s.d. <span class="num">${esc(bLab(e))}</span>: <span class="acc">${esc(lab.t.replace(/^[▲▼►] /,'').toLowerCase())}</span>${T.laju!=null?` (${esc(pct(T.laju))} per periode)`:''}`;
-  const mxI = vals.indexOf(Math.max(...vals)), mnI = vals.indexOf(Math.min(...vals));
+  const vOk = vals.filter(v=>v!=null), mxI = vals.indexOf(vOk.length?Math.max(...vOk):null), mnI = vals.indexOf(vOk.length?Math.min(...vOk):null);
   const prs = idxs.map(i=>B.price.get(i)||[null,null]);
   const kp = (l,v,sub) => `<div class="kpi"><span>${l}</span><b>${v}</b>${sub?`<em>${sub}</em>`:''}</div>`;
   const ph = prs.map(x=>x[0]), hd = prs.map(x=>x[1]), TP = trend(ph);
-  $('#bK').innerHTML = kp('Total pemakaian', fmt(sum(vals))+' L', `<span class="mute">${idxs.length} periode</span>`)
+  $('#bK').innerHTML = kp('Total pemakaian', fmt(sum(vals))+' L', `<span class="mute">${idxs.length-gaps.length} periode berdata${gaps.length?` · ${gaps.length} periode tanpa BA`:''}</span>`)
     + kp('Rata-rata / periode', fmt(avg(vals))+' L', `<span class="mute">±${fmt(avg(vals)/15)} L/hari</span>`)
     + kp('Tren pemakaian', `<span style="font-size:.8em">${chip(lab)}</span>`, `<span class="mute">laju ${pct(T.laju)} / periode</span>`)
     + kp('Paruh akhir vs awal', pct(H.chg), `<span class="mute">rata-rata per periode</span>`)
@@ -943,29 +1137,29 @@ function renderBBM(){
     hl:[{v:vals[mxI], lab:'Maks '+fmt(vals[mxI]), color:C.orange, name:'Maks'},{v:avg(vals), lab:'Rata-rata '+fmt(avg(vals)), color:C.teal, name:'Rata-rata'},{v:vals[mnI], lab:'Min '+fmt(vals[mnI]), color:C.ok, name:'Min', below:true}]});
   chart('cBP', {aria:'Harga BBM', labels:labs, minAuto:true, series:[{name:'Harga produk (Rp/L)', vals:ph, color:C.orange, marker:true},{name:'Handling (Rp/L)', vals:hd, color:'var(--mute)', axis:2, marker:true, w:1.8}]});
   // per fungsi
-  const fs = [...new Set(B.subs.map(x=>x.f))].map(fn=>{ const L = B.subs.filter(x=>x.f===fn&&(!g||x.g===g)&&(!sb||x.s===sb)); const v = ser(L); return {fn, tot:sum(v), h:halves(v,thr)}; }).sort((a,b)=>b.tot-a.tot);
+  const fs = [...new Set(KS().map(x=>x.f))].map(fn=>{ const L = KS().filter(x=>x.f===fn&&(!g||x.g===g)&&(!sb||x.s===sb)); const v = ser(L); return {fn, tot:sum(v), h:halves(v,thr)}; }).sort((a,b)=>b.tot-a.tot);
   const mx = Math.max(1,...fs.map(x=>x.tot));
   $('#bF').innerHTML = fs.map(x=>`<div class="bar" data-f="${esc(x.fn)}" role="button" tabindex="0" ${f===x.fn?'style="background:var(--soft)"':''}><span>${esc(x.fn)}</span><span class="t"><i style="width:${(x.tot/mx*100).toFixed(1)}%"></i></span><span class="num">${fmt(x.tot)}</span><span class="c">${chip(x.h.lab)}</span></div>`).join('');
   // per sub: hanya bila fungsi/kelompok/sub dipilih
   $('#bSP').hidden = !(f||g||sb);
   const rows = sel.map(x=>{ const v = ser([x]); return {x, v, tot:sum(v), h:halves(v,thr)}; }).filter(r=>r.tot>0).sort((a,b)=>b.tot-a.tot);
-  $('#bS').innerHTML = rows.length ? rows.map(r=>`<tr data-k="${esc(r.x.key)}" style="cursor:pointer"><td>${esc(r.x.f)}</td><td>${esc(r.x.g)}</td><td><b>${esc(r.x.s)}</b>${r.x.k==='Investasi'?' <span class="chip none">investasi</span>':''}</td><td>${spark(r.v)}</td><td class="r num">${fmt(r.tot)}</td><td class="r num">${fmt(Math.min(...r.v))}</td><td class="r num"><b>${fmt(avg(r.v))}</b></td><td class="r num">${fmt(Math.max(...r.v))}</td><td class="r num">${pct(r.h.chg)}</td><td>${chip(r.h.lab)}</td></tr>`).join('') : '<tr><td colspan="10" class="mute">Tidak ada pemakaian pada filter ini.</td></tr>';
+  $('#bS').innerHTML = rows.length ? rows.map(r=>`<tr data-k="${esc(r.x.key)}" style="cursor:pointer"><td>${esc(r.x.f)}</td><td>${esc(r.x.g)}</td><td><b>${esc(r.x.s)}</b>${r.x.k==='Investasi'?' <span class="chip none">investasi</span>':''}</td><td>${spark(r.v)}</td><td class="r num">${fmt(r.tot)}</td><td class="r num">${fmt(Math.min(...r.v.filter(v=>v!=null)))}</td><td class="r num"><b>${fmt(avg(r.v))}</b></td><td class="r num">${fmt(Math.max(...r.v.filter(v=>v!=null)))}</td><td class="r num">${pct(r.h.chg)}</td><td>${chip(r.h.lab)}</td></tr>`).join('') : '<tr><td colspan="10" class="mute">Tidak ada pemakaian pada filter ini.</td></tr>';
   // forecast: uji balik semua metode, pilih error terkecil
   const BT = backtest(sel);
   if (!bUser || !bSel.size){ bSel = new Set(BT.best ? [BT.best] : ['dyn']); }
   const cut = B.maxI, NH = 24, fut = []; for (let i=cut+1;i<=cut+NH;i++) fut.push(i);
   const hist = []; for (let i=cut-23;i<=cut;i++) hist.push(i);
-  const hv = hist.map(i=>sum(sel.map(x=>B.agg.get(x.key)?.get(i)||0)));
+  const hv = hist.map(i=>B.have.has(i) ? sum(sel.map(x=>B.agg.get(x.key)?.get(i)||0)) : null);
   const FC = {}; for (const k of MK) FC[k] = fcast(sel, cut, fut, k);
   $('#bMeth').innerHTML = MK.map(k=>{ const r = BT.res[k]; return `<button style="--mc:${MC[k]}" data-m="${k}" aria-pressed="${bSel.has(k)}"><b><i></i>${esc(MN[k])}</b><span>error ${r?nf1.format(r*100)+'%':'–'}${k===BT.best?' · <span class="best">terkecil</span>':''}</span></button>`; }).join('');
   chart('cBF', {aria:'Forecast BBM', labels:[...hist,...fut].map(bLab), series:[{name:'Aktual', vals:[...hv,...fut.map(()=>null)], color:inkBand(), marker:true},
     ...MK.filter(k=>bSel.has(k)).map(k=>({name:MN[k]+(BT.res[k]!=null?' (error '+nf1.format(BT.res[k]*100)+'%)':''), vals:[...hist.map((_,i)=>i===hist.length-1?hv[i]:null),...FC[k]], color:MC[k], dash:true, marker:true}))],
     vl:[{i:hist.length-1, lab:'Data terakhir '+bLab(cut), color:'var(--mute)'}]});
   const main = BT.best && bSel.has(BT.best) ? BT.best : [...bSel][0];
-  const tot = sum(FC[main]), last24 = sum(hv);
+  const tot = sum(FC[main]), hAvg = avg(hv), hN = hv.filter(v=>v!=null).length, last24 = hAvg!=null ? hAvg*NH : 0;
   $('#hBF').textContent = `Forecast pemakaian ${bLab(cut+1)} – ${bLab(cut+NH)}`;
   $('#bFt').innerHTML = BT.best
-    ? `Metode dengan error terkecil: <b>${esc(MN[BT.best])}</b> (${nf1.format(BT.res[BT.best]*100)}%). ${esc(MN[main])}: <b>${fmt(tot)} L</b> untuk 24 periode ke depan, ${pct(last24?tot/last24-1:null)} dibanding 24 periode terakhir (${fmt(last24)} L).`
+    ? `Metode dengan error terkecil: <b>${esc(MN[BT.best])}</b> (${nf1.format(BT.res[BT.best]*100)}%). ${esc(MN[main])}: <b>${fmt(tot)} L</b> untuk 24 periode ke depan, ${pct(last24?tot/last24-1:null)} dibanding laju 24 periode terakhir (rata-rata ${fmt(hAvg)} L/periode${hN<hv.length?` dari ${hN} periode berdata`:''}).`
     : `Data historis belum cukup untuk menghitung error. ${esc(MN[main])}: <b>${fmt(tot)} L</b> untuk 24 periode ke depan.`;
 }
 const MK = ['dyn','sta','lin','ma6','opt','kon'];
@@ -973,21 +1167,23 @@ const MN = {dyn:'Rata-rata 2 tahun', sta:'Pola musiman', lin:'Tren linier', ma6:
 const MC = {dyn:'#e0115f', sta:'#1aa0a0', lin:'#ee6a00', ma6:'#8a5cf6', opt:'#159a55', kon:'#d61f3a'};
 let bSel = new Set(), bUser = false;
 function subF(g, c, t, k, NW=48){
-  // forecast satu sub pada periode t dengan data s.d. cut-off c
-  if (k==='ma6'){ let s2=0; for (let i=c-5;i<=c;i++) s2+=g(i); return s2/6; }
-  let d=0; for (let i=c-NW+1;i<=c;i++) d+=g(i); d/=NW;
+  // forecast satu sub pada periode t dengan data s.d. cut-off c; periode tanpa data BA (null) dilewati
+  const av = (lo, hi) => { let s2=0, n=0; for (let i=lo;i<=hi;i++){ const v=g(i); if (v!=null){ s2+=v; n++; } } return n ? s2/n : 0; };
+  if (k==='ma6'){ let s2=0, n=0; for (let i=c; i>c-60 && n<6; i--){ const v=g(i); if (v!=null){ s2+=v; n++; } } return n ? s2/n : 0; }
+  const d = av(c-NW+1, c);
   if (k==='dyn') return d;
-  const st = (g(t-24)+g(t-48))/2;
+  const ss = [g(t-24), g(t-48)].filter(v=>v!=null), st = ss.length ? ss.reduce((a,b)=>a+b,0)/ss.length : d;
   if (k==='sta') return st; if (k==='opt') return Math.min(st,d); if (k==='kon') return Math.max(st,d);
-  let sx=0,sy=0,sxx=0,sxy=0; for (let j=0;j<NW;j++){ const y=g(c-NW+1+j); sx+=j; sy+=y; sxx+=j*j; sxy+=j*y; }
-  const sl = (NW*sxy-sx*sy)/(NW*sxx-sx*sx), b0 = (sy-sl*sx)/NW; return Math.max(0, b0 + sl*(NW-1+(t-c)));
+  let sx=0,sy=0,sxx=0,sxy=0,n=0; for (let j=0;j<NW;j++){ const y=g(c-NW+1+j); if (y==null) continue; sx+=j; sy+=y; sxx+=j*j; sxy+=j*y; n++; }
+  if (n < 3) return d;
+  const sl = (n*sxy-sx*sy)/(n*sxx-sx*sx), b0 = (sy-sl*sx)/n; return Math.max(0, b0 + sl*(NW-1+(t-c)));
 }
-function fcast(sel, c, ts, k){ const G = sel.map(x=>{ const a = B.agg.get(x.key); return i=>a?.get(i)||0; }); return ts.map(t=>sum(G.map(g=>subF(g,c,t,k)))); }
+function fcast(sel, c, ts, k){ const G = sel.map(x=>{ const a = B.agg.get(x.key); return i=>B.have.has(i) ? (a?.get(i)||0) : null; }); return ts.map(t=>sum(G.map(g=>subF(g,c,t,k)))); }
 function backtest(sel){
   // uji balik: cut-off digeser pada 24 periode terakhir, forecast 12 periode dibandingkan aktual (WAPE)
-  const cut = B.maxI, H = 12, first = Math.max(B.minI + 71, cut - H - 23), G = sel.map(x=>{ const a = B.agg.get(x.key); return i=>a?.get(i)||0; });
+  const cut = B.maxI, H = 12, first = Math.max(B.minI + 71, cut - H - 23), G = sel.map(x=>{ const a = B.agg.get(x.key); return i=>B.have.has(i) ? (a?.get(i)||0) : null; });
   const ae = {}, act = {}; MK.forEach(k=>{ ae[k]=0; act[k]=0; });
-  for (let c=first; c<=cut-H; c++) for (let h=1; h<=H; h++){ const t = c+h; const A = sum(G.map(g=>g(t)));
+  for (let c=first; c<=cut-H; c++) for (let h=1; h<=H; h++){ const t = c+h; if (!B.have.has(t)) continue; const A = sum(G.map(g=>g(t)));
     for (const k of MK){ const F = sum(G.map(g=>subF(g,c,t,k))); ae[k] += Math.abs(F-A); act[k] += A; } }
   const res = {}; let best = null;
   for (const k of MK){ res[k] = act[k] ? ae[k]/act[k] : null; if (res[k]!=null && (best==null || res[k] < res[best])) best = k; }
@@ -998,10 +1194,11 @@ const bReset = () => { bUser = false; };
 $('#b-f').addEventListener('change',()=>{ bReset(); $('#b-k').value=''; $('#b-s').value=''; cascadeB(); renderBBM(); });
 $('#b-k').addEventListener('change',()=>{ bReset(); $('#b-s').value=''; cascadeB(); renderBBM(); });
 $('#b-s').addEventListener('change',()=>{ bReset(); renderBBM(); });
-$('#b-reset').onclick = () => { bUser = false; cascadeB(true); renderBBM(); };
+$('#b-reset').onclick = () => { bUser = false; $('#b-c').value = 'Operasional'; cascadeB(true); renderBBM(); };
+$('#b-c').addEventListener('change',()=>{ bReset(); cascadeB(true); renderBBM(); });
 $('#bF').addEventListener('click', e => { const b = e.target.closest('.bar'); if (!b) return; $('#b-f').value = $('#b-f').value===b.dataset.f ? '' : b.dataset.f; $('#b-k').value=''; $('#b-s').value=''; cascadeB(); renderBBM(); });
 $('#bF').addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' '){ e.preventDefault(); e.target.click(); } });
-$('#bS').addEventListener('click', e => { const tr = e.target.closest('tr[data-k]'); if (!tr) return; const x = B.subs.find(s=>s.key===tr.dataset.k); if (!x) return; $('#b-f').value=x.f; cascadeB(); $('#b-k').value=x.g; cascadeB(); $('#b-s').value=x.s; renderBBM(); });
+$('#bS').addEventListener('click', e => { const tr = e.target.closest('tr[data-k]'); if (!tr) return; const x = B.subs.find(s=>s.key===tr.dataset.k); if (!x) return; if ($('#b-c').value && $('#b-c').value!==x.k){ $('#b-c').value=x.k; cascadeB(true); } $('#b-f').value=x.f; cascadeB(); $('#b-k').value=x.g; cascadeB(); $('#b-s').value=x.s; renderBBM(); });
 $('#bMeth').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; const k = b.dataset.m; bUser = true; if (bSel.has(k) && bSel.size>1) bSel.delete(k); else bSel.add(k); renderBBM(); });
 
 /* ---------------- PELUMAS ---------------- */
@@ -1126,7 +1323,7 @@ async function importXlsx(file){
     ih.slice(4).forEach((r,i)=>{ const d = dateOf(r[0]) || addD(d0,i); const rec = num(r[2]); if (rec!=null) daily[d] = {rec}; [['spbi',3],['stt',4],['plan',5]].forEach(([k,j])=>{ const v = num(r[j]); if (v!=null) tx.push([d,k,UNK,'-','-',v]); }); });
     S.daily = daily; S.tx = tx; done.push(tx.length+' entri harian (belum dirinci per fungsi)'); }
   const bd = rows('2a_Data_BBM');
-  if (bd){ S.bbm = bd.slice(4).filter(r=>num(r[0])&&num(r[1])&&num(r[2])&&r[6]!=null&&num(r[7])!=null).map(r=>[+r[0],+r[1],+r[2],String(r[3]||'Operasional'),String(r[4]||'-'),String(r[5]||'-'),String(r[6]),+r[7]]); done.push(S.bbm.length+' baris BBM'); }
+  if (bd){ S.bbm = bd.slice(4).filter(r=>num(r[0])&&num(r[1])&&num(r[2])&&r[6]!=null&&num(r[7])!=null).map(r=>[+r[0],+r[1],+r[2],String(r[3]||'Operasional'),String(r[4]||'-'),String(r[5]||'-'),String(r[6]),+r[7]].concat(typeof r[9]==='string'&&/^BA /.test(r[9])?[r[9].slice(3)]:[])); S.bbmBA = {}; done.push(S.bbm.length+' baris BBM'); }
   const bh = rows('2b_Harga_BBM');
   if (bh){ S.bbmPrice = bh.slice(4).filter(r=>num(r[0])&&num(r[1])&&num(r[2])).map(r=>[+r[0],+r[1],+r[2],num(r[3]),num(r[4])]); done.push(S.bbmPrice.length+' harga BBM'); }
   const ms = wb.Sheets['Master'];
