@@ -7,5 +7,13 @@ window.MW_USERS = [
   "salt": "ftQVuuhHsprjlW1vUcrCbw==",
   "iv": "/cXdyyK3hbzOGGUT",
   "wk": "0bka7RsBQK0b/fQ4O5P9uYojn+E7GkS9/bTLr+qIY0q1DwcQopuTEMTlDgxn1+En"
+ },
+ {
+  "id": "2ddf996549bf7e324eaec001f1b1b4d791b0b2eea2e4da9b175768ca93da782e",
+  "name": "Anisah.z",
+  "role": "lihat",
+  "salt": "qQ/sA+taUYQ8u6YysAJ23w==",
+  "iv": "QwMAXPrLHd/jpHy0",
+  "wk": "2fNWncaVpnjFURB+YaMGCZRrXUW0fUDutc3R8+9YKUcXFgX7mon589pmPvfq8xwD"
  }
 ];
