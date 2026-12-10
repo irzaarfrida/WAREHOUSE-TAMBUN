@@ -91,3 +91,7 @@
 .ak-range-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .ak-range-head h2 { margin: 0; }
 .ak-grid-r .ak-card { background: var(--ak-bg); }
+
+.ak .ak-habis-note { padding: 8px 12px; border-radius: 8px; background: var(--ak-bg); border-left: 4px solid var(--ak-muted); }
+.ak .ak-habis-note.ak-bad-note { border-left-color: var(--ak-bad); }
+.ak .ak-habis-note.ak-ok-note { border-left-color: var(--ak-ok); }

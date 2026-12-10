@@ -403,7 +403,7 @@ textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,Menlo,monospace;
       <div class="drop" id="drop" style="margin-top:12px"><p style="margin:0 0 10px">Tarik file .xlsx atau .zip ke sini — boleh banyak sekaligus — atau</p><label class="btn pri" for="file" style="display:inline-flex;align-items:center">Pilih file</label><input type="file" id="file" accept=".xlsx,.xls,.zip" multiple hidden></div>
       <p class="msg" id="impMsg"></p>
       <button class="btn" id="impUndo" hidden style="margin-top:6px"></button>
-      <p class="small mute">Dibaca otomatis: <b>LAPORAN BA PEMAKAIAN BBM</b> dan <b>LAPORAN BA PELUMAS</b> (Excel asli) → <b>ditambahkan</b> ke data; BA dengan nomor yang sama menggantikan isinya, jadi tidak dobel. <b>Workbook data</b> (mis. Data-BBM-Tambun…, Data-Pelumas-Tambun…) → <b>digabung</b>: periode/transaksi yang ada di file diperbarui, data lama lainnya tetap tersimpan. ZIP boleh berisi folder &amp; ZIP lagi; file selain Excel (PDF, gambar) dilewati.</p>
+      <p class="small mute">Dibaca otomatis: <b>LAPORAN BA PEMAKAIAN BBM</b>, <b>LAPORAN BA PELUMAS</b> (Excel asli) dan <b>LAPORAN JURNAL</b> harian (→ live stock, hari yang sama diganti) → <b>ditambahkan</b> ke data; BA dengan nomor yang sama menggantikan isinya, jadi tidak dobel. <b>Workbook data</b> (mis. Data-BBM-Tambun…, Data-Pelumas-Tambun…) → <b>digabung</b>: periode/transaksi yang ada di file diperbarui, data lama lainnya tetap tersimpan. ZIP boleh berisi folder &amp; ZIP lagi; file selain Excel (PDF, gambar) dilewati.</p>
     </div>
     <div class="panel">
       <h3>Cadangan JSON</h3>
@@ -670,6 +670,43 @@ const BAI = (() => {
   const fungsiLub = u => { const U = u.toUpperCase(); return /\bRAM\b|RELIABILITY/.test(U)?'RAM':/PROD/.test(U)?'PROD':/WO|WS|WELL SERV/.test(U)?'WO / WS':/\bPE\b|PETROLEUM/.test(U)?'PE':/HSSE/.test(U)?'HSSE':/SCM|SUPPLY/.test(U)?'SCM':u; };
   const prodName = (nama, L) => { const base = nama.replace(/\s+MIN\b.*$/i,'').replace(/\s+DRUM.*$/i,'').trim(); const l = L || +(nama.match(/DRUM\s*(\d+)\s*L/i)||[])[1] || 200; return [`${base} (Drum ${l}L)`, l]; };
 
+  // LAPORAN JURNAL (rekap harian penyaluran BBM): satu sheet = satu hari
+  function jurnalSheet(rows){
+    const U = v => str(v).toUpperCase().replace(/\s+/g,' ');
+    const hr = rows.findIndex((r,i)=>i<20 && r.some(c=>U(c)==='BAGIAN')); if (hr<1) return null;
+    const col = {}; rows[hr].forEach((c,ci)=>{ const t = U(c); if (t==='USER') col.user=ci; else if (t==='BAGIAN') col.bag=ci; else if (t==='JENIS') col.jenis=ci; else if (t==='NOMOR') col.nomor=ci; });
+    rows[hr-1].forEach((c,ci)=>{ const t = U(c); if (t.includes('RESERVASI')) col.res=ci; else if (t.startsWith('VOLUME')) col.vol=ci; });
+    if (col.user==null || col.bag==null || col.vol==null) return null;
+    let date = null; for (const r of rows.slice(hr+1, hr+6)){ const d = r.find(isD); if (d){ date = iso(d); break; } }
+    if (!date) return null;
+    const BLN = ['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
+    let ym = null; rows.slice(0,hr).forEach(r=>r.forEach(c=>{ const m = U(c).match(/^:?\s*(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(20\d\d)/); if (m && !ym) ym = m[2]+'-'+String(BLN.indexOf(m[1])+1).padStart(2,'0'); }));
+    const ket = {}; rows.slice(0,40).forEach(r=>r.forEach((c,ci)=>{ const t = U(c).replace(/\s*:\s*$/,''); if (/^(STOCK AWAL|PENERIMAAN|STOCK AKHIR|STOCK OBS|TOTAL)$/.test(t) && ci>=col.vol+2){ const v = r.slice(ci+1).map(nm).find(x=>x!=null); if (v!=null) ket[t] = v; } }));
+    let sec = 'KENDARAAN', total = null; const items = [];
+    for (const r of rows.slice(hr+1)){
+      const u = U(r[col.user]), uz = u.replace(/\s/g,'');
+      if (uz==='TOTAL'){ total = nm(r[col.vol]); break; }
+      if (u==='KENDARAAN' || u.startsWith('ANGRING') || u.startsWith('SUMURAN')){ sec = u.startsWith('ANGRING') ? 'ANGRING' : u.startsWith('SUMURAN') ? 'SUMURAN' : 'KENDARAAN'; continue; }
+      if (uz.startsWith('SUBTOTAL')) continue;
+      const v = nm(r[col.vol]); if (!(v>0) || (!u && !str(r[col.bag]))) continue;
+      items.push({sec, user:str(r[col.user]), bag:str(r[col.bag]), jenis:str(r[col.jenis]), nomor:str(r[col.nomor]), res:col.res!=null?str(r[col.res]):'', v});
+    }
+    return {date, items, total, ket, ym};
+  }
+  const fJ = b => { const t = clean(b).toUpperCase(), z = t.replace(/\s/g,''); return /^WO\/W?S$|^WOWS$/.test(z) ? 'WO / WS' : t; };
+  function jurnalTx(it){
+    if (it.sec==='KENDARAAN') return ['spbi','SCM','KRP', normOps('SCM','KRP','Tambun', fJ(it.bag||it.user))[1]];
+    if (it.sec==='ANGRING'){
+      const n = (it.jenis+' '+it.nomor).toUpperCase(), a = n.match(/ACCUFLOW|MMFM|UNIT\s*(449|450)/) && (n.match(/449|450/)||[])[0];
+      if (a) return ['spbi','PROD','Operation','Accuflow '+a+' (MMFM)'];
+      const f = fJ(it.bag||'-'); return ['spbi', f, 'Angring & Angber', 'Angring & Angber '+f];
+    }
+    const nmw = it.bag || it.user, U2 = nmw.toUpperCase();
+    if (/^RIG/.test(U2)) return ['stt','WO / WS','Operation', normOps('WO / WS','Operation',null,nmw)[1]];
+    if (/^(JNG|EPN|PDL|HGD INF)/.test(U2)) return ['stt','Drilling','Drilling (Investasi)', well(nmw)];
+    return ['stt','PE','Pompa ESP', well(nmw)];
+  }
+
   async function run(files, prog){
     const log = [], touched = new Set();
     S.bbmBA = S.bbmBA || {};
@@ -677,11 +714,12 @@ const BAI = (() => {
       if (prog) prog(file.name);
       await new Promise(r=>setTimeout(r,0));
       let wb; try { wb = XLSX.read(file.data, {type:'array', cellDates:true}); } catch(e){ log.push(`✗ ${file.name}: tidak bisa dibaca (${e.message})`); continue; }
-      const bbm = {}, lub = {hd:null, hc:null};
+      const bbm = {}, lub = {hd:null, hc:null}, jur = [];
       for (const sn of wb.SheetNames){
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:null});
         const head = rows.slice(0,20).flat().map(str).join(' ').toUpperCase();
         if (head.includes('PEMAKAIAN PELUMAS')){ const L = lubSheet(rows); if (L) lub[L.kind==='HC'?'hc':'hd'] = L; continue; }
+        if (head.includes('PENYALURAN') && head.includes('PENGISIAN') && head.includes('REKAPITULASI HARIAN')){ const J = jurnalSheet(rows); if (J) jur.push(J); continue; }
         if (!head.includes('PEMAKAIAN BBM')) continue;
         const I = bbmSheet(rows, sn); if (!I || !I.kind || !I.dates.length) continue;
         const dd = I.dates[0], tag = (tagOf(I.nomor) || ('FILE/'+file.name+'/'+sn)) + `@${dd.getFullYear()}-${dd.getMonth()+1}-${dd.getDate()<=14?1:2}`; (bbm[tag] = bbm[tag] || {})[I.kind] = I;
@@ -722,7 +760,27 @@ const BAI = (() => {
         S.lub.sort((a,b)=>a[0]<b[0]?-1:1);
         log.push(`✓ Pelumas ${tag.slice(3)}: ${n} transaksi, ${fmt(dr)} drum${replaced?' — menggantikan data BA yang sama':''}${lub.hd?'':' (tanpa lembar harga dasar)'}${lub.hc?'':' (tanpa lembar handling cost)'}`);
       }
-      if (!found) log.push(`– ${file.name}: bukan BA pemakaian (mis. jurnal / LPPP / PSC), dilewati`);
+      if (jur.length){
+        found = true; const lim = addD(today, -180), mis = jur.filter(j=>j.ym && j.date.slice(0,7)!==j.ym), jr = jur.filter(j=>!mis.includes(j)), ok = jr.filter(j=>j.date>=lim && j.date<=today), old = jr.length - ok.length;
+        if (mis.length) log.push(`– ${file.name}: ${mis.length} sheet tanggalnya bukan bulan laporan (${mis.map(j=>dShort(j.date)).join(', ')} — sisa template / belum diisi), dilewati`);
+        if (ok.length){
+          const days = new Set(ok.map(j=>j.date));
+          S.tx = S.tx.filter(t=>!(days.has(t[0]) && (t[1]==='spbi'||t[1]==='stt')));
+          let n = 0, L = 0, bad = [];
+          for (const j of ok){
+            const tot = j.items.reduce((a,x)=>a+x.v,0); if (j.total!=null && Math.abs(j.total-tot)>0.5) bad.push(dShort(j.date));
+            for (const it of j.items){ const [k,f,g,sub] = jurnalTx(it); S.tx.push([j.date, k, f, g, sub, it.v, it.res||'']); n++; L += it.v; }
+            const r = S.daily[j.date] = S.daily[j.date] || {};
+            if (j.ket['PENERIMAAN']>0) r.rec = j.ket['PENERIMAAN'];
+            if (j.ket['STOCK OBS']>0) r.obs = j.ket['STOCK OBS'];
+            if (!Object.keys(r).length) delete S.daily[j.date];
+          }
+          const ds = [...days].sort();
+          log.push(`${bad.length?'⚠':'✓'} Jurnal harian ${dShort(ds[0])}${ds.length>1?' – '+dShort(ds[ds.length-1]):''}: ${ds.length} hari, ${n} pengisian, ${fmt(L)} L${bad.length?` — total tidak sama dengan baris TOTAL pada ${bad.join(', ')}, cek file`:''} (data hari yang sama diganti)`);
+        }
+        if (old) log.push(`– ${file.name}: ${old} hari jurnal lebih dari 180 hari lalu / di masa depan dilewati (live stock hanya butuh data terbaru).`);
+      }
+      if (!found) log.push(`– ${file.name}: bukan BA pemakaian (mis. LPPP / PSC), dilewati`);
     }
     // harga per periode: rata-rata tertimbang volume dari BA yang diunggah + data lama periode itu
     for (const key of touched){
@@ -823,6 +881,7 @@ function liveCalc(){
     const r = S.daily[d] || {}, t = T[d] || {spbi:0,stt:0,plan:0,ns:0,nt:0,np:0}, act = !!last && d<=last;
     const out = act ? t.spbi + t.stt : t.plan;
     st = st + (num(r.rec)||0) - out;
+    if (act && num(r.obs)!=null) st = num(r.obs);   // stok hasil ukur (Stock Obs dari jurnal) menimpa hitungan
     days.push({d, r, t, act, out, st});
   }
   const win = days.filter(x=>x.act && diffD(last,x.d) < (p.win||14));
@@ -1376,8 +1435,10 @@ async function importAny(list){
   if (ba.length) log.push(...await BAI.run(ba, n => { k++; msg.textContent = `Memproses BA ${k}/${ba.length}: ${n}`; }));
   if (skipped.length) log.push(`– ${skipped.length} file bukan Excel dilewati (PDF/gambar/dll).`);
   S.sample = false; save(); boot();
+  const oldJ = log.filter(l => l.includes('hari jurnal lebih dari 180'));
+  if (oldJ.length > 2){ const nOld = oldJ.reduce((t,l)=>t+(+(l.match(/: (\d+) hari jurnal/)||[])[1]||0),0); const rest = log.filter(l => !l.includes('hari jurnal lebih dari 180')); log.length = 0; log.push(...rest, `– ${nOld} hari jurnal lama (lebih dari 180 hari lalu) dari ${oldJ.length} file dilewati — live stock hanya butuh data terbaru.`); }
   const nonBA = log.filter(l => l.includes('bukan BA pemakaian'));
-  if (nonBA.length > 3){ const rest = log.filter(l => !l.includes('bukan BA pemakaian')); log.length = 0; log.push(...rest, `– ${nonBA.length} file Excel bukan BA pemakaian (jurnal / LPPP / PSC) dilewati.`); }
+  if (nonBA.length > 3){ const rest = log.filter(l => !l.includes('bukan BA pemakaian')); log.length = 0; log.push(...rest, `– ${nonBA.length} file Excel bukan BA / jurnal (mis. LPPP / PSC) dilewati.`); }
   const ok = log.filter(l => l.startsWith('✓')).length, warn = log.filter(l => /^[⚠✗]/.test(l)).length;
   log.sort((x,y)=>(/^[⚠✗]/.test(y)?1:0)-(/^[⚠✗]/.test(x)?1:0));
   undoBtn();

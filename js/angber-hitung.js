@@ -93,6 +93,18 @@
       pct_target: target ? total / target : 0, bulan_sisa: bulanSisa, kebutuhan_bulanan: bulanSisa ? Math.max(0, sisa) / bulanSisa : 0,
     };
 
+    // Perkiraan kapan nilai kontrak habis (laju rata-rata 12 bulan terakhir & sejak awal kontrak)
+    const kapanHabis = (laju) => {
+      if (!(nilai > 0) || !jalan) return null;
+      if (sisa <= 0) { const r = done.find((x) => x.kumulatif >= nilai); return {sudah: true, periode: r ? r.periode : cut}; }
+      if (!(laju > 0)) return null;
+      const m = Math.ceil(sisa / laju - 1e-9), idx = jalan - 1 + m;
+      return {sudah: false, periode: addM(cut, m), bulan_lagi: m, sebelum_akhir: (n - 1) - idx, dalam_kontrak: idx <= n - 1};
+    };
+    ringkasan.habis = kapanHabis(rata12);
+    ringkasan.habis_awal = kapanHabis(real);
+    ringkasan.akhir = end;
+
     const perJenis = [...group(diRentang, (r) => r.jenis)].map(([jenis, v]) => ({
       jenis, tagihan: sum(v, (r) => r.jumlah),
       jam: sum(v.filter((r) => r.range === 'Per Jam'), (r) => r.qty), trip: sum(v.filter((r) => r.range !== 'Per Jam'), (r) => r.qty),
