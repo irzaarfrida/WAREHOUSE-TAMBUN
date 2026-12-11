@@ -33,6 +33,9 @@ body{background:transparent!important}
 .top .brand h1{font-size:18px}
 .ro-hide{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.rdays{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 0}.rdays .btn[aria-pressed=true]{background:var(--ink,#0b1f44);color:#fff}.rdays .btn[aria-pressed=true] .mute{color:#dfe6f3}
+.stknav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}.stknav .btn:disabled{opacity:.4;cursor:default}
+#cStock{cursor:grab}#cStock:active{cursor:grabbing}
 </style>
 </head>
 <body>
@@ -177,8 +180,9 @@ details.panel>summary{cursor:pointer;font-weight:700;font-family:"Plus Jakarta S
   <div class="pic">
     <div class="panel tank"><svg id="tank" viewBox="0 0 200 300" role="img" aria-label="Level tangki"></svg><div class="small mute" id="tankL"></div><a class="small" href="#pengaturan" style="margin-top:6px">Ubah kapasitas & batas</a></div>
     <div class="panel">
-      <div class="head"><h3>Stok tangki timbun: aktual & proyeksi dari permintaan STT</h3><span class="small mute">14 hari ke belakang · 21 hari ke depan</span></div>
-      <div class="fig" id="cStock"></div><div class="lg" id="lgStock"></div>
+      <div class="head"><h3>Stok tangki timbun: aktual & proyeksi dari permintaan STT</h3><span class="small mute" id="stkRange">14 hari ke belakang · 21 hari ke depan</span></div>
+      <div class="stknav" role="group" aria-label="Geser rentang grafik"><button class="btn sm" id="stkPrev30" title="Mundur 30 hari">« 30 hari</button><button class="btn sm" id="stkPrev" title="Mundur 7 hari">‹ 7 hari</button><button class="btn sm" id="stkNow">Hari ini</button><button class="btn sm" id="stkNext" title="Maju 7 hari">7 hari ›</button><button class="btn sm" id="stkNext30" title="Maju 30 hari">30 hari »</button><span class="small mute">atau geser grafik ke kiri/kanan</span></div>
+      <div class="fig" id="cStock" style="touch-action:pan-y"></div><div class="lg" id="lgStock"></div>
     </div>
   </div>
 
@@ -299,6 +303,7 @@ details.panel>summary{cursor:pointer;font-weight:700;font-family:"Plus Jakarta S
       <button class="btn pri" type="submit">Tambah</button>
     </form>
     <p class="small mute" id="rHint" style="margin:8px 0 0"></p>
+    <div id="rDays" class="rdays" role="group" aria-label="Pilih tanggal yang sudah ada datanya"></div>
     <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Jenis</th><th>Fungsi</th><th>Kelompok</th><th>Equipment</th><th class="r">Volume (L)</th><th>No. reservasi</th><th></th></tr></thead><tbody id="rList"></tbody></table></div>
   </div>
 
@@ -867,7 +872,7 @@ migrate();
 const isoOK = s => /^\d{4}-\d{2}-\d{2}$/.test(s||'');
 
 /* ---------------- LIVE STOCK ---------------- */
-let runAll = false;
+let runAll = false, stkOff = 0;
 function liveCalc(){
   const p = S.params, days = [], T = {};
   for (const [d,j,,,,v] of S.tx){ if (!isoOK(d)) continue; const o = T[d] || (T[d] = {spbi:0,stt:0,plan:0,ns:0,nt:0,np:0}); o[j] += Number(v)||0; o[j==='spbi'?'ns':j==='stt'?'nt':'np']++; }
@@ -937,8 +942,19 @@ function renderLive(){
     <text x="85" y="20" text-anchor="middle">${esc(fmt(p.cap))} L</text>`;
   $('#tankL').textContent = `${fmt(L.now)} L dari ${fmt(p.cap)} L`;
   // chart
-  const anchor = L.last || p.start, from = [addD(anchor,-14), p.start].sort().pop(), to = addD(anchor,21);
-  const win = L.days.filter(x=>x.d>=from && x.d<=to);
+  // riwayat sebelum tanggal mulai: batang pengisian dari data harian/jurnal, stok dari Stock Obs (jika ada)
+  const TT = {}; for (const [d,j,,,,v] of S.tx){ if (j==='plan' || !isoOK(d) || d>=p.start) continue; TT[d] = (TT[d]||0) + (Number(v)||0); }
+  const hk = [...new Set([...Object.keys(TT), ...Object.keys(S.daily).filter(d=>isoOK(d) && d<p.start)])].sort();
+  const hist = []; if (hk.length){ let st = null; for (let d=hk[0]; d<p.start; d=addD(d,1)){ const r = S.daily[d]||{}, out = TT[d]||0, has = d in TT || d in S.daily; if (st!=null) st = has ? st + (num(r.rec)||0) - out : null; if (num(r.obs)!=null) st = num(r.obs); hist.push({d, r, act:true, out, st, hist:true}); } }
+  const all = hist.concat(L.days), first = all.length ? all[0].d : p.start, lastD = all.length ? all[all.length-1].d : p.start;
+  const anchor = L.last || p.start;
+  let from = addD(anchor, -14 + stkOff), to = addD(from, 35);
+  if (to > lastD){ to = lastD; from = addD(to,-35); }
+  if (from < first){ from = first; to = addD(from,35); }
+  stkOff = diffD(from, addD(anchor,-14));
+  const win = all.filter(x=>x.d>=from && x.d<=to);
+  $('#stkRange').textContent = stkOff ? `${dShort(from)} ${from.slice(0,4)} – ${dShort(to)} ${to.slice(0,4)}` : '14 hari ke belakang · 21 hari ke depan';
+  $('#stkPrev').disabled = $('#stkPrev30').disabled = from<=first; $('#stkNext').disabled = $('#stkNext30').disabled = to>=lastD; $('#stkNow').disabled = !stkOff;
   const idx = d => win.findIndex(x=>x.d===d);
   const vl = [];
   if (idx(today)>=0) vl.push({i:idx(today), lab:'Hari ini', color:'var(--mute)'});
@@ -948,7 +964,7 @@ function renderLive(){
     series:[
       {name:'Pengisian keluar (aktual)', type:'bar', vals: win.map(x=>x.act?x.out:null), color:'var(--line)'},
       {name:'Permintaan STT (proyeksi)', type:'bar', vals: win.map(x=>x.act?null:x.out), color:'color-mix(in srgb, var(--acc) 30%, transparent)'},
-      {name:'Stok aktual', vals: win.map(x=>x.act||x.d===L.last?Math.max(0,x.st):null), color:inkBand(), marker:true, area:true, w:2.8},
+      {name:'Stok aktual', vals: win.map(x=>(x.act||x.d===L.last) && x.st!=null?Math.max(0,x.st):null), color:inkBand(), marker:true, area:true, w:2.8},
       {name:'Stok proyeksi', vals: win.map(x=>(!x.act||x.d===L.last)?Math.max(0,x.st):null), color:C.acc, dash:true, marker:true}],
     hl:[{v:p.cap, lab:'Kapasitas', color:'var(--mute)', name:'Kapasitas'},{v:L.rop, lab:'Level call stock', color:C.orange, name:'Level call stock'},{v:p.ss, lab:'Safety stock', color:C.bad, name:'Safety stock'}],
     vl});
@@ -1014,6 +1030,9 @@ function renderRinci(){
   const list = S.tx.map((r,i)=>[r,i]).filter(([r])=>r[0]===rDate).sort((a,b)=>a[0][1]<b[0][1]?-1:a[0][1]>b[0][1]?1:0);
   const tot = j => sum(list.filter(([r])=>r[1]===j).map(([r])=>Number(r[5])||0));
   $('#rHint').textContent = `${dLong(rDate)}: SPBI ${fmt(tot('spbi'))} L · STT ${fmt(tot('stt'))} L · permintaan STT ${fmt(tot('plan'))} L` + (rDate>=today ? ' · tanggal ini belum direkap, gunakan "Permintaan STT" untuk rencana kirim.' : '');
+  { const T = {}; for (const r of S.tx){ if (r[1]==='plan' || !isoOK(r[0])) continue; T[r[0]] = (T[r[0]]||0) + (Number(r[5])||0); }
+    const ds = Object.keys(T).sort().slice(-31);
+    $('#rDays').innerHTML = ds.length ? '<span class="small mute">Tanggal berisi data:</span> ' + ds.map(d=>`<button class="btn sm" data-pick="${d}" aria-pressed="${d===rDate}" title="${esc(dLong(d))}: ${fmt(T[d])} L">${esc(dShort(d))} <span class="mute">${fmt(T[d])}</span></button>`).join('') : ''; }
   $('#rList').innerHTML = list.length ? list.map(([r,i])=> rEdit===i ? editRow(r,i,7) : `<tr><td><span class="chip ${r[1]==='plan'?'flat':'none'}">${esc(JN[r[1]]||r[1])}</span>${r[7]==='plan'?' <span class="small mute">dari rencana</span>':''}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td><b>${esc(r[4])}</b></td><td class="r num">${fmt(r[5])}</td><td class="res">${r[1]==='plan'?'<span class="mute">–</span>':r[6]?esc(r[6]):'<span class="warn small">belum diisi</span>'}</td><td><div class="acts" style="display:flex;gap:6px;flex-wrap:wrap">${r[1]==='plan'?`<button class="btn sm pri" data-real="${i}">Realisasikan</button>`:`<button class="btn sm" data-edit="${i}">Ubah</button>`}<button class="btn sm" data-rdel="${i}" aria-label="Hapus entri">Hapus</button></div></td></tr>`).join('') : '<tr><td colspan="7" class="mute">Belum ada rincian untuk tanggal ini.</td></tr>';
   renderPend();
 }
@@ -1112,6 +1131,14 @@ $('#mForm').addEventListener('submit', e => { e.preventDefault(); const f = $('#
   $('#mMsg').textContent = S.master.length>before ? `Ditambahkan: ${f} › ${g} › ${name}. Sudah bisa dipilih di input rincian.` : `${f} › ${g} › ${name} sudah ada.`;
   $('#m-e').value = ''; S.sample = false; save(); renderMaster(); cascadeR(); });
 $('#mList').addEventListener('click', e => { const b = e.target.closest('[data-mdel]'); if (!b) return; S.master = S.master.filter(r=>r[1]+'|'+r[2]+'|'+r[3] !== b.dataset.mdel); save(); renderMaster(); cascadeR(); });
+{ const sh = n => { stkOff += n; renderLive(); };
+  $('#stkPrev').onclick = () => sh(-7); $('#stkPrev30').onclick = () => sh(-30); $('#stkNext').onclick = () => sh(7); $('#stkNext30').onclick = () => sh(30); $('#stkNow').onclick = () => { stkOff = 0; renderLive(); };
+  const el = $('#cStock'); let x0 = null, o0 = 0;
+  el.addEventListener('pointerdown', e => { if (e.button) return; x0 = e.clientX; o0 = stkOff; });
+  addEventListener('pointerup', () => { x0 = null; }); addEventListener('pointercancel', () => { x0 = null; });
+  el.addEventListener('pointermove', e => { if (x0==null) return; const per = el.clientWidth/36, n = Math.round((x0 - e.clientX)/per); if (n && o0+n !== stkOff){ stkOff = o0 + n; renderLive(); } });
+  el.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 4){ e.preventDefault(); sh(e.deltaX>0?1:-1); } }, {passive:false});
+}
 $('#runShort').onclick = () => { runAll=false; $('#runShort').setAttribute('aria-pressed','true'); $('#runAll').setAttribute('aria-pressed','false'); renderLive(); };
 $('#runAll').onclick = () => { runAll=true; $('#runAll').setAttribute('aria-pressed','true'); $('#runShort').setAttribute('aria-pressed','false'); renderLive(); };
 
