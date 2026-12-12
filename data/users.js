@@ -15,5 +15,13 @@ window.MW_USERS = [
   "salt": "tuYF1Y7BmKTOd5wv8G1MWg==",
   "iv": "qwuyfs4toW+n78zY",
   "wk": "vPlj63wi1bvHNwcwG09JTL8wv803qj2XUqtIgq9Mudhiolkj5775bdm7ANUkhkV/"
+ },
+ {
+  "id": "af31a3d0984923ca2f8ec6326ab44c8d64aa1320a1557c9442bd18163a7ebe86",
+  "name": "demarseska",
+  "role": "lihat",
+  "salt": "Y0ZzGDEfif30yOagcEkqKw==",
+  "iv": "NaqdxQSQNlFZJz+s",
+  "wk": "Yg16KjpwZcji8sjhUI2Wat7uRc+WiryH52m7HuiVtc1jaFeHs3JE68ich3AER7Tg"
  }
 ];
