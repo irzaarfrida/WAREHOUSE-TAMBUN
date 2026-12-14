@@ -1101,3 +1101,4 @@ body.ana-lock { overflow: hidden; }
 .rb-mvt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 12px; background: var(--surface-2); border-radius: 6px; padding: 1px 6px; }
 tr.rb-act td { background: rgba(224, 17, 95, .06); font-weight: 700; }
 tr[data-rb-vb] { cursor: pointer; }
+.rb-one { margin-top: 12px; max-width: 760px; }

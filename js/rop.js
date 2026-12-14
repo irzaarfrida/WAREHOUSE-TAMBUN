@@ -30,9 +30,10 @@
     '351': { label: 'BAU – Bantuan antar unit', short: '351 BAU', mv: [351, 352] }
   };
   var FMB = {
-    '291': { label: 'FM Operasional', short: 'FM Operasional (291)', mv: [291, 292] },
-    '949': { label: 'FM Project / Investasi', short: 'FM Project (949)', mv: [949, 950] },
-    both: { label: 'FM gabungan', short: 'FM gabungan (291+949)', mv: [291, 292, 949, 950] }
+    '291': { label: 'Pergerakan Material Operasional', short: 'Pergerakan Material Operasional (291)', mv: [291, 292] },
+    '949': { label: 'Pergerakan Material Project / Investasi', short: 'Pergerakan Material Project (949)', mv: [949, 950] },
+    '351': { label: 'Pergerakan Material BAU – Bantuan antar unit', short: 'Pergerakan Material BAU (351)', mv: [351, 352] },
+    both: { label: 'Pergerakan Material gabungan', short: 'Pergerakan Material gabungan (291+949)', mv: [291, 292, 949, 950] }
   };
   var DEF_BASIS = { use: 'all', custom: [291, 949], fm: 'both' };
   var B_ORDER = ['all', '291', '949', '351'];  // urutan tampil (kunci angka di objek JS selalu terurut naik)
@@ -434,7 +435,7 @@
       if (R === R0) nv = null;
       var s = R.sum;
       var tile = function (cls, lbl, n, tab, st) { return '<button class="rop-tile ' + cls + (ui.tab === tab && ui.st === st ? ' on' : '') + '" data-rop-tab="' + tab + '" data-rop-st="' + st + '"><span>' + lbl + '</span><b>' + nf0.format(n) + '</b></button>'; };
-      var html = basisPanel(R0) +
+      var html = basisPanel(R0, 'use') + (R0.basis.state === 'det' ? overviewCard(R0, nv) : '') +
         '<div class="card card-pad rop-head"><div class="small muted">' + dateLine(R) + '</div>' + basisLine(R0, nv) +
         (S.ds.oa && !(S.ds.oa.pos && S.ds.oa.pos.length) ? '<div class="small" style="color:var(--warn);margin-top:6px">⚠ Data PO outstanding belum ada — upload ulang file ME3M (kolom <i>Still to be delivered (qty)</i>) agar status MENUNGGU PO terhitung.</div>' : '') +
         '<div class="rop-tiles">' +
@@ -487,7 +488,7 @@
     // ringkasan seluruh material per basis movement type
     function overviewCard(R0, nv, onCek) {
       var cur = R0.basis.cfg, rows = [{ k: '', label: 'Pengaturan aktif — ' + esc(basisShort(cur)) + ' · ' + esc(FMB[cur.fm].short), R: R0 }];
-      B_ORDER.forEach(function (b) { var Rb = buildView(b); if (Rb) rows.push({ k: b, label: b === 'all' ? 'Semua (291+949+351) · FM gabungan' : '<span class="rb-mvt">' + b + '</span> ' + esc(BASIS[b].label) + ' · FM ' + b, R: Rb }); });
+      B_ORDER.forEach(function (b) { var Rb = buildView(b); if (Rb) rows.push({ k: b, label: b === 'all' ? 'Semua (291+949+351) · Pergerakan Material gabungan' : '<span class="rb-mvt">' + b + '</span> ' + esc(BASIS[b].label) + ' · Pergerakan Material ' + b, R: Rb }); });
       var on = nv || '';
       return '<div class="card card-pad"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h4 class="section-title" style="margin:0">Ringkasan seluruh material per movement type</h4>' +
         (onCek ? '<span class="small muted">Basis aktif: <b>' + esc(basisShort(cur)) + ' · ' + esc(FMB[cur.fm].short) + '</b> — diatur di <a href="#/rop">Notifikasi Re-Order Point</a></span></div>' :
@@ -520,7 +521,7 @@
       var r = ui.sel ? R.byM[ui.sel] : null;
       var cmp = r && R.basis.state === 'det' ? compareFor(r.m) : null, vb = ui.vb && cmp && cmp[ui.vb] ? ui.vb : null;
       if (vb && !(R.basis.cfg.use === vb)) r = cmp[vb]; else vb = null;
-      var html = pickerHtml(R) + (R.basis.state === 'det' ? overviewCard(R, null, true) : '') + '<div id="ropRes"></div>';
+      var html = pickerHtml(R) + basisPanel(R, 'fm') + '<div id="ropRes"></div>';
       if (!r) { view.innerHTML = html + '<div class="card empty"><h3>Material tidak ditemukan</h3><p>Material belum pernah keluar / di-PO di W204 sejak ' + R.P.histStart + ' dan tidak ada stoknya.</p></div>'; bindCek(view); return; }
       var isSB = !!r.sb;
       var stName = isSB ? r.status : r.rStatus;
@@ -699,30 +700,38 @@
     function basisLine(R, nv) {
       var b = R.basis, c = b.cfg;
       return '<div class="small" style="margin-top:6px">Basis aktif: <span class="rop-st info">Pemakaian ' + esc(basisShort(c)) + '</span> <span class="rop-st info">' + esc(FMB[c.fm].short) + '</span> ' +
-        (nv ? '<span class="rop-st warn">Ditampilkan: ' + esc(nv === 'all' ? 'Semua · FM gabungan' : BASIS[nv].short + ' · FM ' + nv) + ' (tampilan saja)</span> ' : '') +
+        (nv ? '<span class="rop-st warn">Ditampilkan: ' + esc(nv === 'all' ? 'Semua · Pergerakan Material gabungan' : BASIS[nv].short + ' · Pergerakan Material ' + nv) + ' (tampilan saja)</span> ' : '') +
         (b.state === 'loading' ? '<span class="small muted">· memuat detail transaksi ZMB51…</span> ' : b.state === 'none' ? '<span class="small" style="color:var(--warn)">· detail transaksi ZMB51 belum ada — sementara memakai semua pengeluaran lama; upload ulang ZMB51</span> ' : '') +
         '<a href="#ropBasis" class="small" data-rb-open="1">ubah</a></div>';
     }
-    function basisPanel(R) {
+    // part 'use' (Notifikasi: pemakaian SS/ROP/Kritis) atau 'fm' (Analisis Pergerakan Material: Tier Fast Moving)
+    function basisPanel(R, part) {
       var c = R.basis.cfg, ed = !!(ctx.canSetBasis && ctx.canSetBasis()), dis = ed ? '' : ' disabled';
       var mvs = function (a) { return a.map(function (x) { return '<span class="rb-mvt">' + x + '</span>'; }).join(' '); };
-      var opt = function (name, val, on, title, sub) { return '<label class="rb-opt' + (on ? ' on' : '') + '"><input type="radio" name="' + name + '" value="' + val + '"' + (on ? ' checked' : '') + dis + '><span><b>' + title + '</b><span class="small muted">' + sub + '</span></span></label>'; };
-      var cu = c.custom.map(Number);
-      return '<details class="card card-pad rb-card"' + (ui.bOpen ? ' open' : '') + ' id="ropBasis"><summary><span class="section-title" style="margin:0">⚙ Basis perhitungan Kritis &amp; Tier Fast Moving</span> <span class="small muted">— pemakaian ' + esc(basisShort(c)) + ' · ' + esc(FMB[c.fm].short) + (ed ? '' : ' · diatur Owner') + '</span></summary>' +
-        '<div class="rb-grid"><div><h5>1. Pemakaian untuk Safety Stock / ROP / status Kritis</h5>' +
-        opt('rbUse', 'all', c.use === 'all', 'Semua pengeluaran', mvs([291, 949, 351]) + ' dikurangi pembatalan ' + mvs([292, 950, 352])) +
-        opt('rbUse', '291', c.use === '291', mvs([291]) + ' ABO – Operasional', 'dikurangi pembatalan ' + mvs([292])) +
-        opt('rbUse', '949', c.use === '949', mvs([949]) + ' ABI – Project / Investasi', 'dikurangi pembatalan ' + mvs([950])) +
-        opt('rbUse', '351', c.use === '351', mvs([351]) + ' BAU – Bantuan antar unit', 'dikurangi pembatalan ' + mvs([352])) +
+      var opt = function (name, val, on, title, sub) { return '<label class="rb-opt' + (on ? ' on' : '') + '"><input type="radio" name="' + name + '" value="' + val + '"' + (on ? ' checked' : '') + dis + '><span><b>' + title + '</b>' + (sub ? '<span class="small muted">' + sub + '</span>' : '') + '</span></label>'; };
+      var cu = c.custom.map(Number), isUse = part === 'use';
+      var title = isUse ? '⚙ Basis perhitungan Kritis — pemakaian untuk Safety Stock / ROP' : '⚙ Basis perhitungan Pergerakan Material';
+      var now = isUse ? 'pemakaian ' + basisShort(c) : FMB[c.fm].short;
+      var body = isUse ?
+        '<div class="rb-one">' +
+        opt('rbUse', 'all', c.use === 'all', 'Semua pengeluaran', mvs([291, 949, 351])) +
+        opt('rbUse', '291', c.use === '291', mvs([291]) + ' ABO – Operasional', '') +
+        opt('rbUse', '949', c.use === '949', mvs([949]) + ' ABI – Project / Investasi', '') +
+        opt('rbUse', '351', c.use === '351', mvs([351]) + ' BAU – Bantuan antar unit', '') +
         '<label class="rb-opt' + (c.use === 'custom' ? ' on' : '') + '"><input type="radio" name="rbUse" value="custom"' + (c.use === 'custom' ? ' checked' : '') + dis + '><span><b>Pilih sendiri</b><span class="small muted">' +
-        [291, 949, 351].map(function (g) { return '<label style="margin-right:10px"><input type="checkbox" data-rb-cu="' + g + '"' + (cu.indexOf(g) >= 0 ? ' checked' : '') + dis + '> ' + g + '</label>'; }).join('') + '(pembatalannya ikut dihitung)</span></span></label></div>' +
-        '<div><h5>2. Tier Fast Moving (FM)</h5>' +
-        opt('rbFm', '291', c.fm === '291', 'FM Operasional — ' + mvs([291]), 'dikurangi ' + mvs([292]) + ' · Tier 1 = keluar ' + (R.year - 2) + ' &amp; ' + (R.year - 1) + ', Tier 2 = salah satu') +
-        opt('rbFm', '949', c.fm === '949', 'FM Project / Investasi — ' + mvs([949]), 'dikurangi ' + mvs([950]) + ' · aturan tier sama') +
-        opt('rbFm', 'both', c.fm === 'both', 'FM gabungan — ' + mvs([291, 949]), 'masing-masing dikurangi pembatalannya') +
-        '<div class="small muted" style="margin-top:6px">Pengeluaran yang dibatalkan (mis. 291 −1 lalu 292 +1) dianggap impas. Hanya material FM (Tier 1/2) yang masuk notifikasi Kritis / Re-order.</div>' +
+        [291, 949, 351].map(function (g) { return '<label style="margin-right:10px"><input type="checkbox" data-rb-cu="' + g + '"' + (cu.indexOf(g) >= 0 ? ' checked' : '') + dis + '> ' + g + '</label>'; }).join('') + '</span></span></label>' +
+        '<div class="small muted" style="margin-top:6px">Dipakai untuk rata-rata pemakaian, Safety Stock, ROP/Min, Max, status Kritis / Re-order dan Qty To Be Order. Basis pergerakan material diatur di <a href="#/rop-cek">Analisis Pergerakan Material</a> (sekarang: ' + esc(FMB[c.fm].short) + ').</div></div>'
+        :
+        '<div class="rb-one">' +
+        opt('rbFm', '291', c.fm === '291', 'Pergerakan Material Operasional — ' + mvs([291]), 'Tier 1 = keluar ' + (R.year - 2) + ' &amp; ' + (R.year - 1) + ', Tier 2 = salah satu') +
+        opt('rbFm', '949', c.fm === '949', 'Pergerakan Material Project / Investasi — ' + mvs([949]), 'aturan tier sama') +
+        opt('rbFm', '351', c.fm === '351', 'Pergerakan Material BAU – Bantuan antar unit — ' + mvs([351]), 'aturan tier sama') +
+        opt('rbFm', 'both', c.fm === 'both', 'Pergerakan Material gabungan — ' + mvs([291, 949]), 'aturan tier sama, dari 291 dan 949') +
+        '<div class="small muted" style="margin-top:6px">Pengeluaran yang dibatalkan (mis. 291 −1 lalu 292 +1) dianggap impas. Hanya material FM (Tier 1/2) yang masuk notifikasi Kritis / Re-order. Pemakaian untuk Safety Stock / ROP diatur di <a href="#/rop">Notifikasi Re-Order Point</a> (sekarang: ' + esc(basisShort(c)) + ').</div></div>';
+      return '<details class="card card-pad rb-card"' + (ui.bOpen ? ' open' : '') + ' id="ropBasis" data-rb-part="' + (isUse ? 'use' : 'fm') + '"><summary><span class="section-title" style="margin:0">' + title + '</span>' + (isUse ? (ed ? '' : ' <span class="small muted">— diatur Owner</span>') : ' <span class="small muted">— ' + esc(now) + (ed ? '' : ' · diatur Owner') + '</span>') + '</summary>' +
+        body +
         (ed ? '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary sm" id="rbApply">Terapkan untuk semua pengguna</button><button class="btn sm" id="rbReset">Kembalikan ke default</button></div><div class="small muted" style="margin-top:6px">Menyimpan pilihan ini sebagai basis resmi: status Kritis / Re-order, daftar notifikasi dan angka merah di menu ikut berubah untuk semua akun. Pengguna yang sedang membuka website melihatnya setelah memuat ulang halaman. Data SAP tidak berubah — bisa dikembalikan kapan saja.</div>' : '') +
-        '</div></div></details>';
+        '</details>';
     }
     function compareCard(cmp, act, R) {
       var rows = B_ORDER.map(function (b) {
@@ -732,7 +741,7 @@
       return '<div class="card card-pad"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h4 class="section-title" style="margin:0">Perbandingan per movement type</h4>' +
         '<div class="chips"><span class="small muted">Lihat dengan basis:</span>' + B_ORDER.map(function (b) { return '<button class="chip-toggle' + (b === act ? ' on' : '') + '" data-rb-vb="' + b + '">' + (b === 'all' ? 'Semua' : esc(BASIS[b].short)) + '</button>'; }).join('') + '</div></div>' +
         '<div class="table-wrap" style="margin-top:8px"><table class="grid"><thead><tr><th>Basis</th><th class="num">Keluar ' + (R.year - 2) + '</th><th class="num">Keluar ' + (R.year - 1) + '</th><th class="num">Keluar ' + R.year + ' (YTD)</th><th class="num">Rata2 / bln</th><th>Tier FM</th><th class="num">Safety stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th class="num">Stok tersedia</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-        '<div class="small muted" style="margin-top:6px">Semua angka bersih setelah pembatalan (292 / 950 / 352). Tier di tiap baris memakai movement type baris itu sendiri (baris Semua: FM gabungan 291+949). Baris tebal = basis yang sedang ditampilkan; status resmi & notifikasi mengikuti pengaturan di Notifikasi Re-Order Point.</div></div>';
+        '<div class="small muted" style="margin-top:6px">Semua angka bersih setelah pembatalan (292 / 950 / 352). Tier di tiap baris memakai movement type baris itu sendiri (baris Semua: Pergerakan Material gabungan 291+949). Baris tebal = basis yang sedang ditampilkan; status resmi & notifikasi mengikuti basis pemakaian di Notifikasi Re-Order Point.</div></div>';
     }
     function bindBasis(view, again) {
       again = again || renderCek;
@@ -754,12 +763,14 @@
           .catch(function () { ap.disabled = false; });
       }
       if (ap) ap.addEventListener('click', function () {
-        var u = (view.querySelector('input[name=rbUse]:checked') || {}).value || 'all', f = (view.querySelector('input[name=rbFm]:checked') || {}).value || 'both';
+        var cur = cfgB(), u = (view.querySelector('input[name=rbUse]:checked') || {}).value || cur.use, f = (view.querySelector('input[name=rbFm]:checked') || {}).value || cur.fm;
         var cu = []; view.querySelectorAll('[data-rb-cu]').forEach(function (c) { if (c.checked) cu.push(+c.getAttribute('data-rb-cu')); });
+        if (!view.querySelector('[data-rb-cu]')) cu = cur.custom.slice();
         if (u === 'custom' && !cu.length) { alertBox(view, 'Centang minimal satu movement type untuk "Pilih sendiri".'); return; }
         save({ use: u, custom: cu.length ? cu : DEF_BASIS.custom, fm: f });
       });
-      if (rs) rs.addEventListener('click', function () { save(Object.assign({}, DEF_BASIS)); });
+      if (rs) rs.addEventListener('click', function () { var cur = cfgB(), part = (view.querySelector('#ropBasis') || { getAttribute: function () { return 'use'; } }).getAttribute('data-rb-part');
+        save(part === 'fm' ? { use: cur.use, custom: cur.custom, fm: DEF_BASIS.fm } : { use: DEF_BASIS.use, custom: DEF_BASIS.custom, fm: cur.fm }); });
     }
     function alertBox(view, t) { var d = view.querySelector('#ropBasis'); if (d) { var n = d.querySelector('.rb-err') || d.appendChild(Object.assign(document.createElement('div'), { className: 'rb-err small' })); n.textContent = t; n.style.color = 'var(--bad)'; } }
     function pickerHtml(R) {
