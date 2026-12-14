@@ -1,0 +1,142 @@
+/*
+ * TOR & MP/P — pembaca file dari kotak "Upload / update database":
+ *   - MC.9 (Material Analysis: Stock) → nilai persediaan akhir, issued & received per bulan
+ *   - Produksi BOE (kolom bulan + BOE / BOEPD)
+ * Hasilnya digabung ke data/tor.js (terenkripsi). Bulan yang sama ditimpa, bulan lain tetap.
+ */
+(function (root) {
+  'use strict';
+  var RX = {
+    month: /^(month|bulan|period|periode|calendar month|cal\.? ?month|posting period|tanggal|date)/i,
+    stock: /(valstckval\b|val\.? ?st(oc)?k\.? ?val(ue)?$|valuated stock value|stock value)/i,
+    rec: /(valstckrecval|rec(eipt)?s?\.? ?val|receipts? value)/i,
+    iss: /(valstckissval|iss(ue)?s?\.? ?val|usage val|issue value)/i,
+    boe: /\bboe\b|boe$|^boe|produksi.*boe|boe.*produksi/i,
+    boepd: /boepd/i
+  };
+  var MON = { jan: 1, feb: 2, peb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, ags: 8, sep: 9, okt: 10, oct: 10, nov: 11, nop: 11, des: 12, dec: 12 };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var isDate = function (v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v); };
+  function days(ym) { var p = ym.split('-'); return new Date(+p[0], +p[1], 0).getDate(); }
+  function ymAdd(ym, n) { var p = ym.split('-').map(Number), m = p[1] + n, y = p[0] + Math.floor((m - 1) / 12); m = ((m - 1) % 12 + 12) % 12 + 1; return y + '-' + pad(m); }
+  function num(v) {
+    if (typeof v === 'number') return v;
+    if (v == null) return NaN;
+    var s = String(v).replace(/rp|usd|idr|\s/gi, ''), neg = false;
+    if (!s) return NaN;
+    if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
+    if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+    else s = s.replace(',', '.');
+    var n = parseFloat(s); return neg ? -n : n;
+  }
+  function parseYM(v) {
+    if (v == null || v === '') return null;
+    if (isDate(v)) { var d = new Date(v.getTime() + 432e5); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+    if (typeof v === 'number') {
+      if (v > 20000 && v < 80000) { var e = new Date(Date.UTC(1899, 11, 30) + v * 864e5); return e.getUTCFullYear() + '-' + pad(e.getUTCMonth() + 1); }
+      if (v >= 190001 && v <= 210012) return String(v).slice(0, 4) + '-' + String(v).slice(4);
+      return null;
+    }
+    var s = String(v).trim().toLowerCase(), m;
+    if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})/))) return m[1] + '-' + pad(+m[2]);
+    if ((m = s.match(/^(\d{1,2})[-\/.](\d{4})$/))) return m[2] + '-' + pad(+m[1]);
+    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) return m[3] + '-' + pad(+m[2]);
+    if ((m = s.match(/([a-z]{3})[a-z]*[\s\-\/.']*(\d{2,4})/)) && MON[m[1]]) { var y = m[2].length === 2 ? '20' + m[2] : m[2]; return y + '-' + pad(MON[m[1]]); }
+    return null;
+  }
+  // Bulan dari nama file: MC9_11.2026, MC9 W204 11-2026, PRODUKSI_NOV_2026, ... (bukan tag tanggal upload "12.14_")
+  function ymFromName(name) {
+    var s = String(name || '').toLowerCase(), m;
+    if ((m = s.match(/(?:^|[^\d])(0?[1-9]|1[0-2])[.\-_ ](20\d\d)(?!\d)/))) return m[2] + '-' + pad(+m[1]);
+    if ((m = s.match(/(20\d\d)[.\-_ ](0?[1-9]|1[0-2])(?![\d.])/))) return m[1] + '-' + pad(+m[2]);
+    var re = /([a-z]{3})[a-z]*[\s\-_.']*(20\d\d)(?!\d)/g, x;
+    while ((x = re.exec(s))) if (MON[x[1]]) return x[2] + '-' + pad(MON[x[1]]);
+    return null;
+  }
+  function aoaOf(XLSX, wb, n) { return XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }); }
+  function headerRow(aoa, need) {
+    for (var i = 0; i < Math.min(aoa.length, 40); i++) {
+      var r = aoa[i] || [], hit = {};
+      r.forEach(function (c, ci) { if (typeof c !== 'string') return; var t = c.trim(); Object.keys(RX).forEach(function (k) { if (hit[k] == null && RX[k].test(t) && !(k === 'stock' && /rec|iss|usage/i.test(t))) hit[k] = ci; }); });
+      if (need(hit)) return { i: i, col: hit };
+    }
+    return null;
+  }
+  var isTotal = function (r) { return r.some(function (c) { return typeof c === 'string' && /^\s*(\*|total|result|overall|jumlah|grand|subtotal)/i.test(c); }); };
+
+  function isMC9(XLSX, wb) {
+    return wb.SheetNames.some(function (n) { return !!headerRow(aoaOf(XLSX, wb, n), function (h) { return h.iss != null && (h.stock != null || h.rec != null); }); });
+  }
+  function isProd(XLSX, wb) {
+    return wb.SheetNames.some(function (n) { return !!headerRow(aoaOf(XLSX, wb, n), function (h) { return (h.boe != null || h.boepd != null) && h.iss == null; }); });
+  }
+  // → [{ym, stock, iss, rec, hasStock, hasRec, n, chk, guessed}]
+  function parseMC9(XLSX, wb, name, fallbackYM) {
+    for (var si = 0; si < wb.SheetNames.length; si++) {
+      var aoa = aoaOf(XLSX, wb, wb.SheetNames[si]);
+      var H = headerRow(aoa, function (h) { return h.iss != null && (h.stock != null || h.rec != null); });
+      if (!H) continue;
+      var c = H.col, ymF = ymFromName(name), guessed = false;
+      if (!ymF) aoa.slice(0, H.i).some(function (r) { return (r || []).some(function (v) { var m = v != null && String(v).match(/(0?[1-9]|1[0-2])\.(20\d\d)/); if (m) ymF = m[2] + '-' + pad(+m[1]); return !!m; }); });
+      if (!ymF && c.month == null) { ymF = fallbackYM; guessed = true; }
+      var agg = {}, tot = {};
+      for (var i = H.i + 1; i < aoa.length; i++) {
+        var r = aoa[i]; if (!r || r.every(function (v) { return v == null || v === ''; })) continue;
+        var t = isTotal(r), k = (c.month != null && !t ? parseYM(r[c.month]) : null) || ymF || '?';
+        var a = t ? (tot[k] = tot[k] || { s: 0, i: 0, r: 0 }) : (agg[k] = agg[k] || { s: 0, i: 0, r: 0, n: 0 });
+        var vs = c.stock != null ? num(r[c.stock]) : NaN, vi = num(r[c.iss]), vr = c.rec != null ? num(r[c.rec]) : NaN;
+        if (!isFinite(vs) && !isFinite(vi) && !isFinite(vr)) continue;
+        a.s += isFinite(vs) ? vs : 0; a.i += isFinite(vi) ? vi : 0; a.r += isFinite(vr) ? vr : 0; if (!t) a.n++;
+      }
+      var keys = Object.keys(agg).concat(Object.keys(tot)).filter(function (k, ix, arr) { return arr.indexOf(k) === ix && k !== '?'; });
+      return keys.sort().map(function (k) {
+        var a = agg[k], tt = tot[k], u = a && a.n ? a : tt;
+        var chk = a && a.n && tt ? Math.abs(a.s - tt.s) <= Math.max(1, Math.abs(tt.s) * 1e-6) && Math.abs(a.i - tt.i) <= Math.max(1, Math.abs(tt.i) * 1e-6) : null;
+        return { ym: k, stock: u.s, iss: u.i, rec: u.r, hasStock: c.stock != null, hasRec: c.rec != null, n: a ? a.n : 0, chk: chk, guessed: guessed };
+      });
+    }
+    return [];
+  }
+  // → {ym: boe}
+  function parseProd(XLSX, wb, name, fallbackYM) {
+    for (var si = 0; si < wb.SheetNames.length; si++) {
+      var aoa = aoaOf(XLSX, wb, wb.SheetNames[si]);
+      var H = headerRow(aoa, function (h) { return h.boe != null || h.boepd != null; });
+      if (!H) continue;
+      var c = H.col, ymF = ymFromName(name) || fallbackYM, out = {}, perDay = c.boe == null;
+      for (var i = H.i + 1; i < aoa.length; i++) {
+        var r = aoa[i]; if (!r || isTotal(r)) continue;
+        var ym = c.month != null ? parseYM(r[c.month]) : ymF, v = num(r[perDay ? c.boepd : c.boe]);
+        if (!ym || !isFinite(v) || v <= 0) continue;
+        out[ym] = (out[ym] || 0) + (perDay ? v * (c.month != null && isDate(r[c.month]) && aoa.slice(H.i + 1).filter(function (q) { return q && parseYM(q[c.month]) === ym; }).length > 1 ? 1 : days(ym)) : v);
+      }
+      if (Object.keys(out).length) return out;
+    }
+    return {};
+  }
+  // gabungkan ke data TOR: months[ym] = {awal, terima, keluar, akhir, fuel, boe, boeDummy}
+  function merge(cur, mc, boe) {
+    var D = cur && cur.months ? JSON.parse(JSON.stringify(cur)) : { months: {}, rates: {}, set: { win: 13, fuel: 0, target: 2 } };
+    delete D._meta;
+    var M = D.months, done = [];
+    mc.slice().sort(function (a, b) { return a.ym < b.ym ? -1 : 1; }).forEach(function (a) {
+      var prev = M[ymAdd(a.ym, -1)], old = M[a.ym] || {}, rec = a.hasRec ? a.rec : 0, iss = a.iss, akhir, awal;
+      if (a.hasStock) { akhir = a.stock; awal = prev ? prev.akhir : akhir - rec + iss; }
+      else { awal = prev ? prev.akhir : (old.awal || 0); akhir = awal + rec - iss; }
+      var pend = D.boeOnly && D.boeOnly[a.ym];
+      M[a.ym] = { awal: awal, terima: rec, keluar: iss, akhir: akhir, fuel: old.fuel || 0, boe: pend || (old.boe != null ? old.boe : null), boeDummy: pend ? false : !!old.boeDummy };
+      if (pend) delete D.boeOnly[a.ym];
+      var nx = M[ymAdd(a.ym, 1)]; if (nx) nx.awal = akhir;
+      done.push(a.ym);
+    });
+    Object.keys(boe || {}).forEach(function (ym) {
+      // bulan yang data MC.9-nya belum ada: produksi disimpan dulu, dipakai saat MC.9 bulan itu diupload
+      if (!M[ym]) { D.boeOnly = D.boeOnly || {}; D.boeOnly[ym] = Math.round(boe[ym]); return; }
+      M[ym].boe = Math.round(boe[ym]); M[ym].boeDummy = false;
+    });
+    return D;
+  }
+  root.TorData = { isMC9: isMC9, isProd: isProd, parseMC9: parseMC9, parseProd: parseProd, merge: merge, ymFromName: ymFromName, ymAdd: ymAdd };
+})(this);

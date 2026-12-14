@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214a'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214b'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1702,7 +1702,7 @@
     var owner = isOwner();
     view.innerHTML = pendingBanner() + statusCard() + (owner ? remindersCard() : '') +
       (owner
-        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update database</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, MB25, RKM, List Kontrak Zona 7, ZEN Tools, KK Logistik / WPNB). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
+        ? '<div class="dropzone" id="dropzone">' + ICON.upload + '<h3>Upload / update database</h3><div class="muted">Tarik &amp; lepas file Excel di sini atau klik untuk memilih — boleh beberapa file sekaligus (ZMB52/MB52, ME3M, MB51, MB25, MC.9, Produksi BOE, RKM, List Kontrak Zona 7, ZEN Tools, KK Logistik / WPNB). Jenis file dikenali otomatis, tanggal dibaca dari nama file (contoh hari ini <span class="mono">' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '.' + ('0' + new Date().getDate()).slice(-2) + '_ZMB52.xlsx</span>).</div></div>'
         : '<div class="card card-pad muted">Hanya <b>Owner</b> yang dapat meng-upload data SAP. Di bawah ini versi data yang sedang dipakai website.</div>') +
       (S.lastLog ? '<div class="log" style="margin-top:14px">' + esc(S.lastLog) + '</div>' : '') +
       '<div class="ds-grid" style="margin-top:18px">' + Vault.TYPES.map(versionsCard).join('') + '</div>' +
@@ -1821,8 +1821,28 @@
     return { type: 'wpnb', tc: 'WPNB', ok: !!has,
       msg: has ? 'Rencana kerja WPNB ' + y + ' sudah diupload (' + fmtDate(String(has.at).slice(0, 10)) + ')' : 'Rencana kerja WPNB ' + y + ' belum diupload' + (info.length ? ' (terakhir: tahun ' + info.map(function (p) { return p.year; }).join(', ') + ')' : '') };
   }
+  // TOR & MP/P: MC.9 + produksi bulan lalu diharapkan ada sejak awal bulan
+  function torReminder() {
+    var now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    var ym = prev.getFullYear() + '-' + ('0' + (prev.getMonth() + 1)).slice(-2), nm = BULAN[prev.getMonth()] + ' ' + prev.getFullYear();
+    if (S.torInfo === undefined || S.torInfo === null) {
+      if (!S.torChecking) {
+        S.torChecking = 1;
+        passMod().readJSON('data/tor.js').then(function (d) { S.torInfo = d ? { months: d.months || {}, boeOnly: d.boeOnly || {} } : { months: {}, boeOnly: {} }; })
+          .catch(function () { S.torInfo = false; }).then(function () { S.torChecking = 0; if (currentRoute().name === 'data') render(); });
+      }
+      return { mc: { type: 'mc9', tc: 'MC.9', ok: true, msg: 'Memeriksa data TOR…' }, boe: { type: 'boe', tc: 'PRODUKSI', ok: true, msg: 'Memeriksa data TOR…' } };
+    }
+    var M = (S.torInfo && S.torInfo.months) || {}, m = M[ym], lastM = Object.keys(M).sort().pop();
+    var bo = (m && m.boe > 0 && !m.boeDummy) ? m.boe : (S.torInfo && S.torInfo.boeOnly && S.torInfo.boeOnly[ym]);
+    return {
+      mc: { type: 'mc9', tc: 'MC.9', ok: !!m, msg: m ? 'Persediaan ' + nm + ' sudah diupload' : 'Persediaan ' + nm + ' belum diupload' + (lastM ? ' (terakhir ' + BULAN[+lastM.slice(5) - 1] + ' ' + lastM.slice(0, 4) + ')' : '') },
+      boe: { type: 'boe', tc: 'PRODUKSI', ok: !!bo, msg: bo ? 'Produksi ' + nm + ' sudah diisi (' + nf0.format(bo) + ' BOE)' : 'Produksi BOE ' + nm + ' belum diisi' }
+    };
+  }
   function remindersCard() {
-    var due = dataReminders().filter(function (r) { return !r.ok; });
+    var tr = isOwner() ? torReminder() : null;
+    var due = dataReminders().concat(tr ? [tr.mc, tr.boe] : []).filter(function (r) { return !r.ok; });
     if (!due.length) return '';
     return '<div class="card card-pad remind-card"><b>Pengingat tarik data SAP</b><ul>' +
       due.map(function (r) { return '<li><span class="mono">' + r.tc + '</span> — ' + esc(r.msg) + '</li>'; }).join('') +
@@ -1842,6 +1862,7 @@
     var R = {};
     dataReminders().forEach(function (r) { R[r.type] = r; });
     R.wpnb = wpnbReminder();
+    var TR = torReminder(); R.mc9 = TR.mc; R.boe = TR.boe;
     function card(o) {
       return '<div class="guide-card"><div class="guide-head"><span class="guide-tc mono">' + o.tc + '</span><span class="badge ' + o.freqCls + '">' + o.freq + '</span></div>' +
         '<div class="guide-title">' + o.title + '</div>' +
@@ -1852,7 +1873,7 @@
     }
     var guide = !owner ? '' :
       '<div class="card card-pad" style="margin-top:18px"><h4 class="section-title">Panduan tarik data &amp; upload database</h4>' +
-      '<p class="small muted" style="margin-top:0">Tarik file SAP (ZMB52, ZMB51, ME3M, MB25) + RKM &amp; WPNB tahunan + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
+      '<p class="small muted" style="margin-top:0">Tarik file SAP (ZMB52, ZMB51, ME3M, MB25, MC.9) + produksi BOE + RKM &amp; WPNB tahunan + file kontrak dari Zona 7 &amp; ZEN Tools di bawah, lalu tarik &amp; lepas ke kotak upload di atas (boleh sekaligus). Nama file, tanggal contoh, dan pengingat di bawah <b>otomatis mengikuti tanggal hari ini</b>.</p>' +
       '<div class="guide-grid">' +
       card({ rem: R.stock, tc: 'ZMB52', title: 'Stok semua Field', freq: 'Setiap hari', freqCls: 'ok', file: tag + '_ZMB52',
         img: 'assets/tutorial/sap-zmb52.png',
@@ -1866,6 +1887,20 @@
       card({ rem: R.oa, tc: 'ME3M', title: 'Kontrak OA / RO', freq: 'Setiap ganti bulan', freqCls: 'ro', file: tag + '_ME3M',
         img: 'assets/tutorial/sap-me3m.jpg',
         steps: ['Masukkan T-Code <b class="mono">ME3M</b>.', 'Plant: klik tanda panah (Multiple Selection) lalu pilih <b class="mono">W201</b>, <b class="mono">W202</b>, <b class="mono">W204</b>.', 'Scope of List: <b class="mono">ALV</b>.', 'Purchasing Organization: <b class="mono">2021</b>.', 'Delivery Date: mulai <b class="mono">01.01.2021</b> hingga akhir tahun berjalan — contoh <b class="mono">01.01.2021</b> s/d <b class="mono">31.12.' + (new Date().getFullYear() + 1) + '</b>.', 'Execute → export ke Excel.'] }) +
+      card({ rem: R.mc9, tc: 'MC.9', title: 'Nilai persediaan ' + esc(home) + ' (TOR &amp; MP/P)', freq: 'Setiap ganti bulan', freqCls: 'ro', file: 'MC9_' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear(),
+        img: 'assets/tutorial/sap-mc9.png',
+        steps: ['Masukkan T-Code <b class="mono">MC.9</b> (Material Analysis: Stock: Selection).', 'Plant: <b class="mono">W204</b>. Storage Location, Material, MRP Controller &amp; Material Groupings dikosongkan.',
+          'Period to Analyze → Month: <b>bulan lalu</b> — contoh <b class="mono">' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear() + '</b>, kolom <i>to</i> dikosongkan (satu file = satu bulan).',
+          'Valuation: <b>Standard</b>. Analysis Currency &amp; Exception dikosongkan → Execute <b class="mono">F8</b>.',
+          'Di Basic List klik ikon <b>Choose Key Figures</b> (sebelah kiri tombol ◀ ▶). Susun <i>Selection criteria</i>: <b>Valuated Stock Value</b>, <b>Val. stck iss. value</b>, <b>Val. stck rec. value</b> (ambil dari <i>Pool</i> dengan ◀, keluarkan Valuated stock &amp; Consignment stock) → ✔.',
+          'Cek header: <b>Material · ValStockValue · ValStckIssValue · ValStckRecValue</b> dan ada baris <b>Total</b>.',
+          'Export → Spreadsheet (.xlsx). <b>Nama file wajib memuat bulan data</b> (MM.YYYY).'],
+        extra: '<div class="small muted" style="margin-top:8px">Dipakai di menu <a href="#/tor">TOR &amp; MP/P Persediaan</a>: stok akhir, issued &amp; received per bulan (Rupiah → US$ dengan kurs tertinggi bulan itu). Bulan yang sama ditimpa; jumlah per material dicek terhadap baris Total.</div>' }) +
+      card({ rem: R.boe, tc: 'PRODUKSI', title: 'Produksi BOE ' + esc(home) + ' (MP/P)', freq: 'Setiap ganti bulan', freqCls: 'ro', file: 'PRODUKSI_' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear(),
+        steps: ['Ambil produksi bulan lalu (BOE) dari laporan produksi / PE.', 'Isi Excel dengan kolom <b>Bulan</b> dan <b>Produksi BOE</b> (total sebulan) — atau kolom <b>BOEPD</b> (rata-rata harian, dikali jumlah hari otomatis). Boleh banyak bulan sekaligus, 1 baris = 1 bulan; boleh juga data harian (tanggal + BOE).',
+          'Tanpa kolom bulan? Cukup 1 angka BOE, bulan diambil dari nama file (MM.YYYY).',
+          'Upload di kotak upload di atas, boleh bersamaan dengan file MC.9 bulan yang sama.'],
+        extra: '<div class="small muted" style="margin-top:8px">MP/P = rata-rata nilai persediaan (US$) ÷ total produksi BOE dalam jendela bergulir. Produksi juga bisa diketik langsung di menu <a href="#/tor">TOR &amp; MP/P</a> → Update data bulanan.</div>' }) +
       card({ rem: R.rkm, tc: 'RKM', title: 'Rencana Kebutuhan Material ' + homeName(), freq: 'Setahun sekali', freqCls: 'ro', file: 'RKM_' + (now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear()),
         steps: ['Kumpulkan RKM tahun berjalan dari unit kerja (biasanya awal tahun / akhir tahun sebelumnya).',
           'Isi template: <b>Kode Material</b>, <b>Tahun</b>, <b>RKM Q1–Q4</b> (qty per quartal), <b>Unit Kerja Pengusul</b>. 1 baris = 1 usulan; boleh lebih dari 1 baris per material (dijumlahkan).',
@@ -2140,6 +2175,54 @@
     loading(false);
     if (wlog.length) { S.lastLog = wlog.join('\n'); S.wpnbChecked = 0; }
     files = rest;
+    // File MC.9 (nilai persediaan) & Produksi BOE → Dashboard TOR & MP/P (data/tor.js), bukan data SAP stok
+    var tMc = [], tBoe = {}, tlog = [], rest2 = [], now0 = new Date();
+    var prevYM = TorData.ymAdd(now0.getFullYear() + '-' + ('0' + (now0.getMonth() + 1)).slice(-2), -1);
+    for (var ti = 0; ti < files.length; ti++) {
+      var tf = files[ti], kind = null, tbuf = null;
+      if (/\.(xls[xm]?|csv)$/i.test(tf.name)) {
+        try {
+          tbuf = await tf.arrayBuffer();
+          var head = XLSX.read(new Uint8Array(tbuf), { type: 'array', sheetRows: 40 });
+          kind = TorData.isMC9(XLSX, head) ? 'mc9' : TorData.isProd(XLSX, head) ? 'boe' : null;
+        } catch (e) { kind = null; }
+      }
+      if (!kind) { rest2.push(tf); continue; }
+      loading('Membaca ' + (kind === 'mc9' ? 'MC.9' : 'produksi BOE') + ' dari ' + tf.name + '…');
+      try {
+        var twb = XLSX.read(new Uint8Array(tbuf), { type: 'array', cellDates: true });
+        if (kind === 'mc9') {
+          var rows = TorData.parseMC9(XLSX, twb, tf.name, prevYM);
+          if (!rows.length) throw new Error('kolom ValStockValue / ValStckIssValue tidak terbaca');
+          rows.forEach(function (x) {
+            tMc.push(x);
+            tlog.push('✓ ' + tf.name + ' → TOR & MP/P ' + BULAN[+x.ym.slice(5) - 1] + ' ' + x.ym.slice(0, 4) + ' (MC.9): stok akhir Rp ' + nf0.format(Math.round(x.stock)) + ', issued Rp ' + nf0.format(Math.round(x.iss)) + (x.hasRec ? ', received Rp ' + nf0.format(Math.round(x.rec)) : '') + ' · ' + x.n + ' material' +
+              (x.chk === true ? ' · cocok dengan baris Total' : x.chk === false ? '\n   ⚠ jumlah per material tidak sama dengan baris Total — cek apakah export terpotong' : '') +
+              (x.guessed ? '\n   ⚠ bulan tidak ada di nama file → dianggap ' + BULAN[+x.ym.slice(5) - 1] + ' ' + x.ym.slice(0, 4) + '. Kalau salah, ganti nama file jadi MC9_MM.YYYY lalu upload ulang.' : ''));
+          });
+        } else {
+          var bm = TorData.parseProd(XLSX, twb, tf.name, prevYM), bk = Object.keys(bm).sort();
+          if (!bk.length) throw new Error('kolom BOE / BOEPD tidak terbaca');
+          bk.forEach(function (k) { tBoe[k] = bm[k]; });
+          tlog.push('✓ ' + tf.name + ' → produksi BOE ' + bk.map(function (k) { return BULAN[+k.slice(5) - 1].slice(0, 3) + ' ' + k.slice(0, 4) + ' ' + nf0.format(Math.round(bm[k])); }).join(' · '));
+        }
+      } catch (e) { tlog.push('✗ ' + tf.name + ' (TOR & MP/P): ' + e.message); }
+    }
+    if (tMc.length || Object.keys(tBoe).length) {
+      loading('Menyimpan data TOR & MP/P…');
+      try {
+        var who = S.user ? S.user.name : '';
+        await passMod().atomic('data/tor.js', 'MW_TOR', 'Dashboard TOR & MP/P', function (cur) {
+          var D = TorData.merge(cur, tMc, tBoe); D._meta = { by: who, at: new Date().toISOString() }; return D;
+        }, 'TOR & MP/P: upload ' + (tMc.length ? 'MC.9 ' : '') + (Object.keys(tBoe).length ? 'produksi BOE' : '') + ' (' + who + ')');
+        torMod().reset(); S.torInfo = null;
+        tlog.push('   Lihat hasilnya di menu TOR & MP/P Persediaan.');
+        toast('Data TOR & MP/P tersimpan');
+      } catch (e) { tlog.push('✗ Gagal menyimpan data TOR & MP/P: ' + e.message); }
+    }
+    loading(false);
+    if (tlog.length) { wlog = wlog.concat(tlog); S.lastLog = wlog.join('\n'); }
+    files = rest2;
     if (!files.length) { render(); return; }
     log = wlog.slice();
     try {

@@ -154,7 +154,7 @@ Sumber: <a href="https://www.bi.go.id/id/statistik/informasi-kurs/jisdor/default
 
 <div class="modal" id="wiz" hidden><div class="box wbox" role="dialog" aria-modal="true" aria-labelledby="wT">
 <h2 id="wT">Update data bulanan TOR &amp; MP/P</h2>
-<p class="note" style="margin:0">Dua file untuk bulan yang sama: <b>persediaan dari SAP (MC.9)</b> dan <b>produksi BOE</b>. Data bulan yang sama akan ditimpa, bulan lain tetap.</p>
+<p class="note" style="margin:0">Dua file untuk bulan yang sama: <b>persediaan dari SAP (MC.9)</b> dan <b>produksi BOE</b>. Data bulan yang sama akan ditimpa, bulan lain tetap. File yang sama juga bisa langsung ditarik ke kotak <b>Upload Database</b>.</p>
 <ol class="steps">
 <li class="st" id="wS1"><h3><i>1</i>Tarik data persediaan di SAP — tcode <span class="kbd">MC.9</span></h3>
 <ol>
@@ -516,7 +516,7 @@ function wizMonths(){return [...new Set([...Object.keys(W.mc)])].sort()}
 function wizP1(){
   const ms=wizMonths();
   if(!ms.length){$("wP1").innerHTML='<p class="note" style="margin:8px 0 0">Unggah file MC.9 dulu, lalu isi produksi untuk bulan yang sama.</p>';return}
-  $("wP1").innerHTML=`<div class="scroll res"><table><thead><tr><th>Bulan</th><th>Produksi total bulan (BOE)</th><th>atau rata-rata BOEPD</th><th></th></tr></thead><tbody>${ms.map(ym=>{const cur=W.boe[ym]??(S.months[ym]&&S.months[ym].boe>0&&!S.months[ym].boeDummy?S.months[ym].boe:"");return `<tr><td>${labF(ym)}</td><td><input type="number" inputmode="decimal" data-wboe="${ym}" value="${cur}" placeholder="mis. 150000" style="width:170px"></td><td><input type="number" inputmode="decimal" data-wbpdi="${ym}" style="width:120px" value="${cur?Math.round(cur/dim(ym)):""}"></td><td class="note" style="text-align:left" data-wbpd="${ym}">${cur?dim(ym)+" hari":""}</td></tr>`}).join("")}</tbody></table></div>`;
+  $("wP1").innerHTML=`<div class="scroll res"><table><thead><tr><th>Bulan</th><th>Produksi total bulan (BOE)</th><th>atau rata-rata BOEPD</th><th></th></tr></thead><tbody>${ms.map(ym=>{const cur=W.boe[ym]??(S.months[ym]&&S.months[ym].boe>0&&!S.months[ym].boeDummy?S.months[ym].boe:(S.boeOnly&&S.boeOnly[ym])||"");return `<tr><td>${labF(ym)}</td><td><input type="number" inputmode="decimal" data-wboe="${ym}" value="${cur}" placeholder="mis. 150000" style="width:170px"></td><td><input type="number" inputmode="decimal" data-wbpdi="${ym}" style="width:120px" value="${cur?Math.round(cur/dim(ym)):""}"></td><td class="note" style="text-align:left" data-wbpd="${ym}">${cur?dim(ym)+" hari":""}</td></tr>`}).join("")}</tbody></table></div>`;
   wizS3()}
 function wizS3(){const ms=wizMonths();$("wS3").classList.toggle("done",ms.length>0&&ms.every(ym=>W.boe[ym]>0||(S.months[ym]&&S.months[ym].boe>0&&!S.months[ym].boeDummy)))}
 async function wizFile2(f){
@@ -538,7 +538,7 @@ function wizBuild(){
   for(const ym of wizMonths()){const a=W.mc[ym],prev=M[ymAdd(ym,-1)],old=M[ym]||{};
     const rec=a.hasRec?a.rec:0,iss=a.iss;let akhir,awal;
     if(a.hasStock){akhir=a.stock;awal=prev?prev.akhir:akhir-rec+iss}else{awal=prev?prev.akhir:(old.awal||0);akhir=awal+rec-iss}
-    const b=W.boe[ym]>0?W.boe[ym]:old.boe;M[ym]={awal,terima:rec,keluar:iss,akhir,fuel:old.fuel||0,boe:b??null,boeDummy:W.boe[ym]>0?false:!!old.boeDummy}}
+    const pend=S.boeOnly&&S.boeOnly[ym];const b=W.boe[ym]>0?W.boe[ym]:pend||old.boe;M[ym]={awal,terima:rec,keluar:iss,akhir,fuel:old.fuel||0,boe:b??null,boeDummy:W.boe[ym]>0||pend?false:!!old.boeDummy}}
   return M}
 function wizSum(){
   const ms=wizMonths();$("wSave").disabled=!ms.length;
@@ -566,6 +566,7 @@ $("wCancel").onclick=()=>{$("wiz").hidden=true};$("wiz").addEventListener("keydo
 $("wAdv").onclick=()=>{$("wiz").hidden=true;openUp("mc9")};
 $("wSave").onclick=()=>{const ms=wizMonths();if(!ms.length)return;const M=wizBuild();
   for(const ym of new Set([...ms,...Object.keys(W.boe).filter(k=>W.boe[k]>0&&S.months[k])]))S.months[ym]=M[ym];
+  if(S.boeOnly)for(const ym of ms)delete S.boeOnly[ym];
   lsSave();sel=ms[ms.length-1];$("wiz").hidden=true;render();toast(`${ms.length} bulan tersimpan: ${ms.map(lab).join(", ")}.`)};
 
 /* ---------- events ---------- */

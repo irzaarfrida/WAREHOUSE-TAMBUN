@@ -59,6 +59,6 @@
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     window.addEventListener('beforeunload', function (e) { if (pending || saving) { e.preventDefault(); e.returnValue = ''; } });
 
-    return { render: render };
+    return { render: render, reset: function () { if (!pending && !saving) { data = null; meta = null; key = null; } } };
   };
 })(this);
