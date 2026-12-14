@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214q'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214u'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1485,7 +1485,7 @@
           if (o) cur.m[m] = Object.assign({}, o, { by: who, at: at }); else delete cur.m[m];
           return cur;
         }, (o ? 'Adjust ROP ' : 'Hapus adjust ROP ') + m + ' (' + who + ')')
-          .then(function (cur) { S.ropAdj = cur; S.ropAdjVer = (S.ropAdjVer || 0) + 1; try { Store.save('ropAdj', cur); } catch (e) {} toast(o ? 'Penyesuaian ' + m + ' disimpan untuk semua pengguna' : 'Penyesuaian ' + m + ' dihapus — kembali ke rumus otomatis'); })
+          .then(function (cur) { S.ropAdj = cur; S.ropAdjVer = (S.ropAdjVer || 0) + 1; tgCheck(true); try { Store.save('ropAdj', cur); } catch (e) {} toast(o ? 'Penyesuaian ' + m + ' disimpan untuk semua pengguna' : 'Penyesuaian ' + m + ' dihapus — kembali ke rumus otomatis'); })
           .catch(function (e) { toast('Gagal menyimpan: ' + e.message, true); throw e; })
           .then(function (x) { loading(false); return x; }, function (e) { loading(false); throw e; });
       },
@@ -1493,7 +1493,7 @@
         var c = { use: cfg.use, custom: cfg.custom, fm: cfg.fm, at: new Date().toISOString(), by: S.user.name };
         loading('Menyimpan basis perhitungan…');
         return passMod().atomic('data/rop-basis.js', 'MW_ROPB', 'Basis perhitungan Re-Order Point', function () { return c; }, 'Basis Re-Order Point: ' + c.use + ' / FM ' + c.fm + ' (' + S.user.name + ')')
-          .then(function () { try { Store.save('ropBasis', c); } catch (e) {} toast('Basis perhitungan disimpan untuk semua pengguna'); })
+          .then(function () { try { Store.save('ropBasis', c); } catch (e) {} tgCheck(true); toast('Basis perhitungan disimpan untuk semua pengguna'); })
           .catch(function (e) { toast('Gagal menyimpan: ' + e.message, true); throw e; })
           .then(function (x) { loading(false); return x; }, function (e) { loading(false); throw e; });
       }
@@ -1518,6 +1518,14 @@
     });
     return Spbi;
   }
+  var Tg = null;
+  function tgMod() {
+    if (!Tg) Tg = window.TelegramModule({ S: S, esc: esc, toast: toast, pass: passMod,
+      canWrite: function () { return !!ghToken() && !isLihat(); },
+      rop: function () { try { return S.idx && canWarehouse() ? ropMod().build() : null; } catch (e) { return null; } } });
+    return Tg;
+  }
+  function tgCheck(force) { setTimeout(function () { try { tgMod().check({ force: !!force }); } catch (e) {} }, force ? 2500 : 6000); }
   var Posto = null;
   function postoMod() {
     if (!Posto) Posto = window.PostoModule({ S: S, esc: esc, toast: toast, loadDet: loadDet, route: function () { return currentRoute().name; } });
@@ -2064,7 +2072,7 @@
       '</div>';
     view.innerHTML =
       '<div class="card card-pad toolbar"><div><div class="small muted">Masuk sebagai</div><b style="font-size:16px">' + esc(S.user.name) + '</b> ' + roleBadge(S.user.role) + '</div><span class="spacer"></span><button class="btn" data-act="logout">Keluar</button></div>' + themeCard() +
-      ownerHtml + (isOwner() ? activityCard() : '') + (isOwner() ? passMod().signCard() : '') + (canAdminFleet() ? fleet().masterCard() : '') + (isOwner() ? heroCard() : '') + synCard() + menuMod().card() +
+      ownerHtml + (isOwner() ? activityCard() + tgMod().card() : '') + (isOwner() ? passMod().signCard() : '') + (canAdminFleet() ? fleet().masterCard() : '') + (isOwner() ? heroCard() : '') + synCard() + menuMod().card() +
       '<div class="card card-pad" style="margin-top:16px"><h4 class="section-title">Field &amp; Kode Plant</h4>' +
       '<p class="muted small" style="margin-top:0">Field "Home" = field Anda (stok utama & pemakaian). Centang "Kolom utama" agar field tampil sebagai kolom di Cari Material (default: Lirik, Jambi, Pangkalan Susu). Field lain dicek lewat tombol <b>Cek field lain</b>. Satu field boleh punya beberapa plant, pisahkan dengan koma. Pengaturan ini berlaku di browser ini.</p>' +
       '<div class="table-wrap"><table class="grid"><thead><tr><th class="c">Home</th><th class="c">Kolom utama</th><th>Zona</th><th>Nama Field</th><th>Kode Plant</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
@@ -2078,6 +2086,7 @@
     collapseSettings(view);
     if (isOwner()) passMod().fillSignCard();
     if (isOwner()) fillActivity();
+    if (isOwner()) tgMod().fill();
   }
   // Pengaturan ringkas: setiap kartu (kecuali akun) jadi bagian buka-tutup; status buka diingat di browser
   function collapseSettings(root) {
@@ -2341,7 +2350,7 @@
       rebuild();
       await queuePending(changes, msgs, man);
       S.lastLog = log.join('\n');
-      if (await canPublish()) await publish();
+      if (await canPublish()) { await publish(); tgCheck(true); }
       else toast('Data tersimpan di browser ini. Hubungkan GitHub di Pengaturan agar tampil untuk semua pengguna.');
     } catch (e) {
       console.error(e);
@@ -2803,6 +2812,7 @@
     if (canReceiving()) recvMod().load().then(refreshPassNav, function () {});
     if (canReceiving()) retMod().load().then(refreshPassNav, function () {});
     setTimeout(recordActivity, 4000);
+    tgCheck(false);
   }
 
   // ================= Aktivitas pengguna (terakhir aktif) =================
