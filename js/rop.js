@@ -378,7 +378,20 @@
       var R = compute(inp, P);
       if (!R) return null;
       R.resList = resList; R.basis = { cfg: cfg, state: bState };
-      cache = { idx: S.idx, R: R, cfg: cfgKey(), inp: inp, det: det, nk: nk, P: P, cmp: {} };
+      cache = { idx: S.idx, R: R, cfg: cfgKey(), inp: inp, det: det, nk: nk, P: P, cmp: {}, alt: {}, ser: {} };
+      return R;
+    }
+    // seluruh material dengan basis lain (tampilan saja, tidak disimpan): FM mengikuti movement type basis itu (Semua → FM gabungan)
+    function serOf(mv) { var k = mv.join(','); return cache.ser[k] || (cache.ser[k] = seriesBy(cache.det, mv, cache.nk)); }
+    function buildView(b) {
+      var R0 = build();
+      if (!R0 || !cache.det || !BASIS[b]) return null;
+      if (cache.alt[b]) return cache.alt[b];
+      var inp = Object.assign({}, cache.inp, { gi: serOf(BASIS[b].mv), giFM: serOf(b === 'all' ? FMB.both.mv : BASIS[b].mv) });
+      var R = compute(inp, cache.P);
+      if (!R) return null;
+      R.resList = R0.resList; R.basis = { cfg: { use: b, custom: [], fm: b === 'all' ? 'both' : b }, state: 'det', view: true };
+      cache.alt[b] = R;
       return R;
     }
     // perbandingan satu material untuk tiap basis (Semua / 291 / 949 / 351)
@@ -414,11 +427,15 @@
 
     // ---------------- Notifikasi ----------------
     function renderNotif(view) {
-      var R = build();
-      if (!R) { view.innerHTML = emptyMsg(); return; }
+      var R0 = build();
+      if (!R0) { view.innerHTML = emptyMsg(); return; }
+      var nv = ui.nvb && R0.basis.state === 'det' && R0.basis.cfg.use !== ui.nvb ? ui.nvb : null;
+      var R = nv ? (buildView(nv) || R0) : R0;
+      if (R === R0) nv = null;
       var s = R.sum;
       var tile = function (cls, lbl, n, tab, st) { return '<button class="rop-tile ' + cls + (ui.tab === tab && ui.st === st ? ' on' : '') + '" data-rop-tab="' + tab + '" data-rop-st="' + st + '"><span>' + lbl + '</span><b>' + nf0.format(n) + '</b></button>'; };
-      var html = '<div class="card card-pad rop-head"><div class="small muted">' + dateLine(R) + '</div>' + basisLine(R) +
+      var html = basisPanel(R0) + (R0.basis.state === 'det' ? overviewCard(R0, nv) : '') +
+        '<div class="card card-pad rop-head"><div class="small muted">' + dateLine(R) + '</div>' + basisLine(R0, nv) +
         (S.ds.oa && !(S.ds.oa.pos && S.ds.oa.pos.length) ? '<div class="small" style="color:var(--warn);margin-top:6px">⚠ Data PO outstanding belum ada — upload ulang file ME3M (kolom <i>Still to be delivered (qty)</i>) agar status MENUNGGU PO terhitung.</div>' : '') +
         '<div class="rop-tiles">' +
         tile('bad', 'General – Kritis', s.kritis, 'rutin', 'KRITIS') + tile('warn', 'General – Re-order', s.reorder, 'rutin', 'RE-ORDER') +
@@ -465,6 +482,21 @@
       html += '</div>' + paramCard(R);
       view.innerHTML = html;
       bind(view, renderNotif);
+      bindBasis(view, renderNotif);
+    }
+    // ringkasan seluruh material per basis movement type
+    function overviewCard(R0, nv) {
+      var cur = R0.basis.cfg, rows = [{ k: '', label: 'Pengaturan aktif — ' + esc(basisShort(cur)) + ' · ' + esc(FMB[cur.fm].short), R: R0 }];
+      B_ORDER.forEach(function (b) { var Rb = buildView(b); if (Rb) rows.push({ k: b, label: b === 'all' ? 'Semua (291+949+351) · FM gabungan' : '<span class="rb-mvt">' + b + '</span> ' + esc(BASIS[b].label) + ' · FM ' + b, R: Rb }); });
+      var on = nv || '';
+      return '<div class="card card-pad"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h4 class="section-title" style="margin:0">Ringkasan seluruh material per movement type</h4>' +
+        '<div class="chips"><span class="small muted">Tampilkan daftar dengan basis:</span><button class="chip-toggle' + (!on ? ' on' : '') + '" data-rb-nv="">Pengaturan aktif</button>' + B_ORDER.map(function (b) { return '<button class="chip-toggle' + (on === b ? ' on' : '') + '" data-rb-nv="' + b + '">' + (b === 'all' ? 'Semua' : esc(BASIS[b].short)) + '</button>'; }).join('') + '</div></div>' +
+        '<div class="table-wrap" style="margin-top:8px"><table class="grid"><thead><tr><th>Basis</th><th class="num">Kritis</th><th class="num">Re-order</th><th class="num">Menunggu PO</th><th class="num">Aman</th><th class="num">Non-FM</th><th class="num">Material FM</th><th class="num">Est. nilai order (Kritis + Re-order)</th></tr></thead><tbody>' +
+        rows.map(function (x) {
+          var t = x.R.sum, fm = t.kritis + t.reorder + t.menunggu + t.aman;
+          return '<tr data-rb-nv="' + x.k + '"' + (x.k === on ? ' class="rb-act"' : '') + '><td>' + x.label + '</td><td class="num" style="color:var(--bad)"><b>' + q0(t.kritis) + '</b></td><td class="num" style="color:var(--warn)"><b>' + q0(t.reorder) + '</b></td><td class="num">' + q0(t.menunggu) + '</td><td class="num">' + q0(t.aman) + '</td><td class="num">' + q0(t.nonFM) + '</td><td class="num">' + q0(fm) + '</td><td class="num">' + rp(t.valOrder) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="small muted" style="margin-top:6px">General Material saja (D&amp;P · Chemical · OCTG tidak bergantung tier). Semua angka bersih setelah pembatalan 292 / 950 / 352. Klik baris atau tombol untuk menampilkan kartu &amp; daftar di bawah dengan basis itu — hanya tampilan; notifikasi resmi &amp; angka di menu tetap mengikuti pengaturan aktif.</div></div>';
     }
 
     function paramCard(R) {
@@ -663,11 +695,12 @@
     var SEARCH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
     var PF = [['KRITIS', 'Kritis'], ['RE-ORDER', 'Re-order'], ['MENUNGGU PO', 'Menunggu PO'], ['AMAN', 'Aman'], ['SB', 'D&P · Chemical · OCTG']];
     // ---- basis movement type ----
-    function basisLine(R) {
+    function basisLine(R, nv) {
       var b = R.basis, c = b.cfg;
       return '<div class="small" style="margin-top:6px">Basis aktif: <span class="rop-st info">Pemakaian ' + esc(basisShort(c)) + '</span> <span class="rop-st info">' + esc(FMB[c.fm].short) + '</span> ' +
+        (nv ? '<span class="rop-st warn">Ditampilkan: ' + esc(nv === 'all' ? 'Semua · FM gabungan' : BASIS[nv].short + ' · FM ' + nv) + ' (tampilan saja)</span> ' : '') +
         (b.state === 'loading' ? '<span class="small muted">· memuat detail transaksi ZMB51…</span> ' : b.state === 'none' ? '<span class="small" style="color:var(--warn)">· detail transaksi ZMB51 belum ada — sementara memakai semua pengeluaran lama; upload ulang ZMB51</span> ' : '') +
-        '<a href="#/rop-cek" class="small">ubah</a></div>';
+        '<a href="#ropBasis" class="small" data-rb-open="1">ubah</a></div>';
     }
     function basisPanel(R) {
       var c = R.basis.cfg, ed = !!(ctx.canSetBasis && ctx.canSetBasis()), dis = ed ? '' : ' disabled';
@@ -700,16 +733,19 @@
         '<div class="table-wrap" style="margin-top:8px"><table class="grid"><thead><tr><th>Basis</th><th class="num">Keluar ' + (R.year - 2) + '</th><th class="num">Keluar ' + (R.year - 1) + '</th><th class="num">Keluar ' + R.year + ' (YTD)</th><th class="num">Rata2 / bln</th><th>Tier FM</th><th class="num">Safety stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th class="num">Stok tersedia</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<div class="small muted" style="margin-top:6px">Semua angka bersih setelah pembatalan (292 / 950 / 352). Tier di tiap baris memakai movement type baris itu sendiri (baris Semua: FM gabungan 291+949). Baris tebal = basis yang sedang ditampilkan; status resmi & notifikasi mengikuti pengaturan di atas.</div></div>';
     }
-    function bindBasis(view) {
+    function bindBasis(view, again) {
+      again = again || renderCek;
       var d = view.querySelector('#ropBasis');
       if (d) d.addEventListener('toggle', function () { ui.bOpen = d.open; });
-      view.querySelectorAll('[data-rb-vb]').forEach(function (b) { b.addEventListener('click', function () { var v = b.getAttribute('data-rb-vb'); ui.vb = v === cfgB().use ? null : v; renderCek(view); }); });
+      view.querySelectorAll('[data-rb-vb]').forEach(function (b) { b.addEventListener('click', function () { var v = b.getAttribute('data-rb-vb'); ui.vb = v === cfgB().use ? null : v; again(view); }); });
+      view.querySelectorAll('[data-rb-nv]').forEach(function (b) { b.addEventListener('click', function () { ui.nvb = b.getAttribute('data-rb-nv') || null; ui.limit = 200; again(view); }); });
+      view.querySelectorAll('[data-rb-open]').forEach(function (a) { a.addEventListener('click', function (e) { var d = view.querySelector('#ropBasis'); if (d) { e.preventDefault(); d.open = true; ui.bOpen = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }); });
       view.querySelectorAll('.rb-opt input[type=radio]').forEach(function (x) { x.addEventListener('change', function () { view.querySelectorAll('input[name="' + x.name + '"]').forEach(function (y) { y.closest('.rb-opt').classList.toggle('on', y.checked); }); }); });
       var ap = view.querySelector('#rbApply'), rs = view.querySelector('#rbReset');
       function save(cfg) {
         if (!ctx.saveBasis) return;
         ap.disabled = true;
-        ctx.saveBasis(cfg).then(function () { S.ropBasis = cfg; cache = { key: null, R: null }; ui.vb = null; renderCek(view); if (ctx.refreshNav) ctx.refreshNav(); })
+        ctx.saveBasis(cfg).then(function () { S.ropBasis = cfg; cache = { key: null, R: null }; ui.vb = null; ui.nvb = null; again(view); if (ctx.refreshNav) ctx.refreshNav(); })
           .catch(function () { ap.disabled = false; });
       }
       if (ap) ap.addEventListener('click', function () {
