@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214v'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214y'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -173,7 +173,7 @@
     nc.classList.toggle('hidden', !st.n);
     var bar = $('#cartbar');
     var route = currentRoute().name;
-    if (!st.n || isLihat() || route === 'call-order' || route === 'data' || route === 'pengaturan') { bar.classList.add('hidden'); return; }
+    if (!st.n || isLihat() || route === 'call-order' || route === 'kertas-ro' || route === 'data' || route === 'pengaturan') { bar.classList.add('hidden'); return; }
     bar.classList.remove('hidden');
     bar.innerHTML = '<span><b>' + st.n + '</b> material dipilih</span>' +
       '<span class="badge ro">RO ' + st.ro + '</span><span class="badge bau">BAU ' + st.bau + '</span><span class="badge out">OUT ' + st.out + '</span>' +
@@ -293,6 +293,17 @@
     var more = out.length > max ? '<span class="muted small">+' + (out.length - max) + '</span>' : '';
     return '<div class="oa-chips">' + out.slice(0, max).join('') + more + '</div>';
   }
+  // Rincian OA terpilih di Call Order: nomor (bisa diklik → halaman kontrak), vendor, item, sisa qty, masa berlaku
+  function oaDetail(l, o) {
+    if (!l) return '';
+    var dl = daysLeft(l.ve), n = (o && o.oa ? o.oa.filter(function (x) { return x.active; }).length : 0);
+    return '<a class="oa-detail" href="#/kontrak/' + esc(l.po) + '" title="Buka rincian kontrak ' + esc(l.po) + '">' +
+      '<span class="oa-no">OA ' + esc(l.po) + ' <span class="muted">· item ' + esc(l.item) + '</span> ' + ICON.arrow + '</span>' +
+      '<span class="oa-v">' + esc(l.vendor || '—') + '</span>' +
+      '<span class="oa-m">' + fmtMoney(l.price, l.cur) + (l.tgtQty > 0 ? ' · sisa qty ' + fmtQ(l.openQty) + ' / ' + fmtQ(l.tgtQty) : '') + ' · s.d. ' + fmtDate(l.ve) + ' ' +
+      (l.active ? '<span class="badge ok">Aktif · ' + dl + ' hr</span>' : '<span class="badge bad">Berakhir</span>') + '</span></a>' +
+      (n > 1 ? '<div class="small muted" style="margin-top:2px">' + n + ' OA aktif untuk material ini — ganti lewat pilihan di atas</div>' : '');
+  }
   function useCell(o) {
     return '<div class="use-cell"><b>' + fmtQ(o.hist) + '</b> <span class="muted small">' + S.idx.histYear + '</span> · <b>' +
       fmtQ(o.ytd) + '</b> <span class="muted small">' + S.idx.dataYear + '</span></div>' + spark(o.spark);
@@ -324,6 +335,7 @@
     pass: ['Pass Keluar Barang', 'Material keluar dari gudang — approval Owner / Co-Owner, lalu PDF Pass Keluar'],
     terima: ['Penerimaan Material', 'Material masuk — BASTB, SPB, LHPB & Form Denda Keterlambatan (TKO B7-084 Lampiran 3–7) dalam satu form'],
     'terima-gr': ['Penerimaan Material', 'Material Stok / Direct Charge — upload GR → SP3, Pakta Integritas, LHPB & BASTB otomatis'],
+    'kertas-ro': ['Kertas Kerja Pengajuan RO / PO', 'Pratinjau & sesuaikan isi dokumen sebelum diunduh sebagai Word — satu kertas kerja per kontrak'],
     'terima-posto': ['Riwayat POSTO Masuk & Keluar', 'PO Stock Transport Order Tambun (W204) — ⬇ masuk dari plant lain (mvt 101, PO 425…) · ⬆ keluar ke plant lain (mvt 351)'],
     'terima-riwayat': ['Riwayat Penerimaan', 'Penerimaan dari upload GR — buka, ubah & cetak ulang SP3, Pakta Integritas, LHPB, BASTB'],
     kembali: ['Pengembalian Material & Penitipan DC', 'BA Pengembalian Material (TKO B7-044) & BA Penitipan Material Direct Charge (Memo VP SCM 2230)'],
@@ -359,7 +371,7 @@
     if (r.name === 'angber' || r.name === 'angber-riwayat') { location.replace('#/angber-jadwal'); return; }
     if (!TITLES[r.name]) r.name = canWarehouse() ? 'cari' : 'angber-jadwal';
     if (!routeAllowed(r.name)) { location.replace('#/' + (canWarehouse() ? 'cari' : 'angber-jadwal')); return; }
-    navState(r.name);
+    navState(r.name === 'kertas-ro' ? 'call-order' : r.name);
     document.body.classList.toggle('ro-view', isLihat());
     var act = $('#nav a.active'); if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
     var t = TITLES[r.name];
@@ -386,6 +398,7 @@
     else if (r.name === 'tor') torMod().render(view);
     else if (r.name === 'terima-riwayat') tgrMod().render(view, 'list');
     else if (r.name === 'terima-posto') postoMod().render(view);
+    else if (r.name === 'kertas-ro') renderKK();
     else if (r.name === 'kembali') retMod().renderForm();
     else if (r.name === 'kembali-riwayat') retMod().renderHistory();
     updateCartUI();
@@ -893,11 +906,92 @@
     };
   }
 
+  // ================= Kertas Kerja Pengajuan RO/PO (Word) =================
+  // Model mentah per kontrak → ditampilkan & bisa diedit di halaman #/kertas-ro, lalu diunduh sebagai Word
+  function kertasGroups(co) {
+    var R = null; try { R = ropMod().build(); } catch (e) { R = null; }
+    var cut = (R && R.cut) || (S.ds.mb51 && S.ds.mb51.max) || S.idx.homeDate || '';
+    var Y = R && R.year ? R.year : +String(cut).slice(0, 4);
+    var cutYM = String(cut).slice(0, 7), ymAdd = function (ym, n) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + '-' + String(m + 1).padStart(2, '0'); };
+    var dynFrom = cutYM ? ymAdd(cutYM, -23) : '', stFrom = (Y - 2) + '-01', stTo = (Y - 1) + '-12';
+    var now = new Date(), tgl = String(now.getDate()).padStart(2, '0') + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
+    function useAvg(o, pl, from, to) {
+      var u = o.use && o.use[pl], t = 0; if (!u) return 0;
+      Object.keys(u).forEach(function (k) { var ym = k.slice(0, 7); if (ym >= from && ym <= to) t += u[k]; });
+      return Math.max(0, t) / 24;
+    }
+    var note = 'Note: Basis Statis berdasar pada pengeluaran Jan ' + (Y - 2) + ' s.d. Des ' + (Y - 1) + ' (24 bulan) dan Basis Dinamis adalah pengeluaran 24 bulan ke belakang dihitung dari tanggal cut-off data (' + fmtDate(cut) + '). Rata-rata = total 24 bulan ÷ 24. W204 mengikuti basis movement type Re-Order Point; W201/W202 dari data MB51. Coverage setelah pembelian = (stok tersedia W204 + PO outstanding + qty usulan) ÷ rata-rata pemakaian W204 tertinggi (statis/dinamis).';
+    var fmtNum = function (n) { return n == null ? '' : fmtQ(n); };
+    return co.roGroups.map(function (g) {
+      var h = g.po !== '-' ? S.idx.oaMap.get(g.po) : null, cur = (h && h.cur) || 'IDR';
+      var src = g.items.filter(function (it) { return it.qty > 0; });
+      if (!src.length) src = g.items;
+      var anyRop = false, gp = [];
+      var items = src.map(function (it) {
+        var o = it.o, r = R && R.byM ? R.byM[it.m] : null, u = it.u || o.u || '';
+        if (r && (r.status === 'KRITIS' || r.status === 'RE-ORDER')) anyRop = true;
+        (r && r.pos ? r.pos : []).filter(function (p) { return p.open > 0; }).forEach(function (p) { gp.push({ m: it.m, u: u, p: p }); });
+        var dt = (h && h.z7 && h.z7.dt) || (r && r.dt) || null;
+        return { m: it.m, desc: it.d || '', uom: u, qty: it.qty > 0 ? it.qty : null, price: it.price, cur: it.cur || 'IDR', tglStok: fmtDate(S.idx.homeDate),
+          st: { W201: (o.st && o.st.W201) || 0, W202: (o.st && o.st.W202) || 0, W204: (o.st && o.st.W204) || 0 },
+          aS: { W201: useAvg(o, 'W201', stFrom, stTo), W202: useAvg(o, 'W202', stFrom, stTo), W204: r ? r.avgS : useAvg(o, 'W204', stFrom, stTo) },
+          aD: { W201: useAvg(o, 'W201', dynFrom, cutYM), W202: useAvg(o, 'W202', dynFrom, cutYM), W204: r ? r.avgR : useAvg(o, 'W204', dynFrom, cutYM) },
+          lt: 7, ltUnit: 'HK', dt: dt, dtUnit: dt ? 'Hari' : 'HK', avail: r ? r.avail : ((o.st && o.st.W204) || 0), poOut: r ? r.poOut : 0, covTxt: '', covKet: 'Estimasi' };
+      });
+      var many = items.length > 1;
+      return { po: g.po, letter: g.letter, vendor: h ? h.vendor : '', items: items, f: {
+        tgl: tgl, unit: 'Material Inventory Management (Regional 2/Zona 7)', lokasi: 'PT Pertamina EP Zona 7', vendor: h ? h.vendor : '-', oa: h ? h.po : '-',
+        jenis: h ? 'Release Order' : 'Purchase Order',
+        latar: 'Material terkait sudah mencapai titik kritis dan/atau re-order point, untuk mendukung kelancaran kegiatan operasional, oleh karena itu diperlukan replenishment stock guna menjaga tingkat service level dan ketersediaan material.',
+        note: note, e: [false, true, anyRop, false, false, false, false], lainnya: '',
+        f_oa: h ? h.po : '-', f_vendor: h ? h.vendor : '-', f_vs: h ? fmtDate(h.vs) : '-', f_ve: h ? fmtDate(h.ve) + (h.active ? '' : ' (berakhir)') : '-',
+        f_nilai: h && h.tgtHdr > 0 ? fmtMoney(h.tgtHdr, cur) : '-', f_sisa: h && (h.tgtHdr > 0 || h.totalOpen > 0) ? fmtMoney(h.totalOpen, cur) : '-',
+        g_po: gp.length ? gp.map(function (x) { return x.p.po + (many ? ' (' + x.m + ')' : ''); }).join('\n') : 'Tidak ada PO outstanding',
+        g_item: gp.length ? gp.map(function (x) { return String(x.p.item || '-'); }).join('\n') : '-',
+        g_qty: gp.length ? gp.map(function (x) { return 'sisa ' + fmtQ(x.p.open) + (x.p.qty ? ' dari ' + fmtQ(x.p.qty) : '') + ' ' + x.u; }).join('\n') : '-',
+        g_val: gp.length ? gp.map(function (x) { return x.p.price > 0 ? fmtMoney(x.p.open * x.p.price, 'IDR') : '-'; }).join('\n') : '-'
+      } };
+    });
+  }
+  function kkFile(gs) {
+    return (gs.length === 1 ? 'Kertas Kerja RO ' + (gs[0].po !== '-' ? gs[0].po + ' ' : '') + (gs[0].vendor || '').replace(/[\\/:*?"<>|]/g, '').slice(0, 40) : 'Kertas Kerja RO ' + gs.length + ' kontrak').trim() + '.docx';
+  }
+  async function kkDownload(gs) {
+    try { loading('Membuat kertas kerja…'); await window.KertasRO.build(gs, kkFile(gs)); toast('Kertas kerja Word diunduh (' + gs.length + ' kontrak)'); }
+    catch (e) { console.error(e); toast('Gagal membuat kertas kerja: ' + e.message, true); }
+    finally { loading(false); }
+  }
+  function kkBuild(po) {
+    var co = buildCO();
+    if (!co.roGroups.length) { S.kk = null; return false; }
+    S.kk = { groups: kertasGroups(co), at: Date.now() };
+    var i = po ? S.kk.groups.findIndex(function (g) { return g.po === po; }) : 0;
+    S.kk.active = i >= 0 ? i : 0;
+    return true;
+  }
+  function kkOpen(po) {
+    if (!kkBuild(po)) { toast('Belum ada material RO di Call Order', true); return; }
+    if (currentRoute().name === 'kertas-ro') renderKK(); else location.hash = '#/kertas-ro';
+  }
+  function renderKK() {
+    if (!hasData()) { view.innerHTML = emptyData(); return; }
+    if ((!S.kk || !S.kk.groups.length) && !kkBuild(null)) { view.innerHTML = '<div class="card empty"><h3>Belum ada material RO</h3><p>Centang RO di material lalu buka lagi dari <a href="#/call-order">Call Order</a>.</p></div>'; return; }
+    var K = S.kk, g = K.groups[K.active] || K.groups[0];
+    $('#pageActions').innerHTML = '<a class="btn" href="#/call-order">' + ICON.back + ' Call Order</a>' +
+      '<button class="btn" data-act="kk-reload" title="Buang perubahan & ambil ulang data dari Call Order">↻ Ambil ulang data</button>' +
+      (K.groups.length > 1 ? '<button class="btn" data-act="kk-dl-all">⬇ Word semua (' + K.groups.length + ' kontrak)</button>' : '') +
+      '<button class="btn primary" data-act="kk-dl">⬇ Download Word' + (K.groups.length > 1 ? ' (kontrak ini)' : '') + '</button>';
+    var tabs = K.groups.length > 1 ? '<div class="rop-seg" style="margin-bottom:10px;flex-wrap:wrap">' + K.groups.map(function (x, i) { return '<button data-act="kk-tab" data-i="' + i + '" class="' + (i === K.active ? 'on' : '') + '">' + esc(x.letter || String.fromCharCode(65 + i)) + ' · ' + esc(x.po) + (x.vendor ? ' – ' + esc(x.vendor.slice(0, 26)) : '') + '</button>'; }).join('') + '</div>' : '';
+    view.innerHTML = tabs + '<div class="card card-pad" style="margin-bottom:10px"><div class="kk-legend"><span><i></i>kotak kuning = bisa diubah langsung</span><span><b class="k">angka biru</b> = dihitung otomatis (nilai, total, total Zona 7, coverage)</span><span>Perubahan hanya untuk dokumen ini; qty di Call Order tidak ikut berubah.</span></div></div><div id="kkDoc"></div>';
+    window.KertasRO.editor($('#kkDoc'), K.groups, { active: K.active });
+  }
+
   function renderCO() {
     if (!hasData()) { view.innerHTML = emptyData(); return; }
     var co = buildCO(), meta = co.meta;
     var activeItems = co.items.filter(active);
     $('#pageActions').innerHTML = '<button class="btn danger" data-act="clear-co">' + ICON.trash + ' Kosongkan</button>' +
+      '<button class="btn" data-act="kertas"' + (co.roGroups.length ? '' : ' disabled') + ' title="Pratinjau & sesuaikan Kertas Kerja Pengajuan RO/PO, lalu unduh Word">📄 Kertas Kerja RO</button>' +
       '<button class="btn success" data-act="export"' + (activeItems.some(function (it) { return it.ro.on || it.bau.on; }) ? '' : ' disabled') + '>' + ICON.excel + ' Export Excel (Template MIM)</button>';
     var head = '<div class="card card-pad" style="display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:end">' +
       '<label><div class="small muted" style="margin-bottom:4px;font-weight:700">Judul (baris 1 template)</div><input class="input" style="width:100%;font-weight:700" id="coTitle" value="' + esc(co.title) + '"></label>' +
@@ -952,12 +1046,12 @@
           '<td class="num price">' + fmtMoney(x.price, x.cur) + '</td>' +
           '<td class="num price" data-total>' + total + '</td>' +
           '<td><div class="oa-pick"><select class="select sm" data-f="oa">' + opts + '</select>' +
-          (x.l ? '<span class="pg-tag' + (x.l.main ? '' : ' other') + '" title="Purchasing Group kontrak">' + esc(x.l.pg) + '</span>' : '') + '</div></td>' +
+          (x.l ? '<span class="pg-tag' + (x.l.main ? '' : ' other') + '" title="Purchasing Group kontrak">' + esc(x.l.pg) + '</span>' : '') + '</div>' + oaDetail(x.l, x.o) + '</td>' +
           '<td class="pick-col"><div class="picks mode">' + pick('ro', x.m, true, false) + pick('bau', x.m, x.it.bau.on, false) + pick('out', x.m, isOut(x.it), false) +
           '<button class="icon-btn" data-act="remove" data-m="' + esc(x.m) + '" title="Hapus dari Call Order">' + ICON.trash + '</button></div></td></tr>';
       }).join('');
       return '<tr class="group"><td class="c"><span class="letter">' + g.letter + '</span></td><td colspan="9">' +
-        (g.po === '-' ? '<span style="color:var(--bad)">' + esc(g.title) + '</span>' : '<input class="group-title" data-po="' + esc(g.po) + '" value="' + esc(g.title) + '">') + '</td></tr>' + rows;
+        (g.po === '-' ? '<span style="color:var(--bad)">' + esc(g.title) + '</span>' : '<div style="display:flex;gap:8px;align-items:center"><input class="group-title" style="flex:1" data-po="' + esc(g.po) + '" value="' + esc(g.title) + '"><button class="btn sm" data-act="kertas" data-po="' + esc(g.po) + '" title="Pratinjau kertas kerja kontrak ini">📄 Kertas Kerja</button></div>') + '</td></tr>' + rows;
     }).join('');
     var roTable = co.roGroups.length ? '<div class="table-wrap"><table class="grid" id="roTable"><thead><tr><th class="c">No</th><th>Material &amp; Note</th><th class="num th-field">Data SAP<small>' + ddmm(co.homeDate) + '</small></th><th class="num">Stok Aktual</th><th class="num th-field">History<small>' + co.histYear + '</small></th><th class="num">Call RO</th><th class="num">Net Price</th><th class="num">Total Harga</th><th>OA</th><th class="pick-col">Mode</th></tr></thead><tbody>' + roHtml + '</tbody></table></div>'
       : '<div class="card card-pad muted">Belum ada material RO.</div>';
@@ -3083,6 +3177,11 @@
       else if (act === 'pass-submit') submitPass();
       else if (act === 'remove-manual') { var rid = a.getAttribute('data-mid'); S.cart.manualOut = manualOut().filter(function (x) { return x.id !== rid; }); saveCart(); renderCO(); }
       else if (act === 'pass-preview') { var pl = outPayload(); passMod().previewDraft(pl.head, pl.items); }
+      else if (act === 'kertas') { kkOpen(a.getAttribute('data-po') || null); }
+      else if (act === 'kk-tab') { S.kk.active = +a.getAttribute('data-i'); renderKK(); }
+      else if (act === 'kk-reload') { if (confirm('Buang semua perubahan dan ambil ulang data dari Call Order?')) { var pa = S.kk && S.kk.groups[S.kk.active] ? S.kk.groups[S.kk.active].po : null; kkBuild(pa); renderKK(); } }
+      else if (act === 'kk-dl') { kkDownload([S.kk.groups[S.kk.active]]); }
+      else if (act === 'kk-dl-all') { kkDownload(S.kk.groups); }
       else if (act === 'export') {
         var co = buildCO();
         loading('Menyiapkan file Excel…');
