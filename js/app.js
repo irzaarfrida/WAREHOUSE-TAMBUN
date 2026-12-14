@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214j'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214k'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -324,6 +324,7 @@
     pass: ['Pass Keluar Barang', 'Material keluar dari gudang — approval Owner / Co-Owner, lalu PDF Pass Keluar'],
     terima: ['Penerimaan Material', 'Material masuk — BASTB, SPB, LHPB & Form Denda Keterlambatan (TKO B7-084 Lampiran 3–7) dalam satu form'],
     'terima-gr': ['Penerimaan Material', 'Material Stok / Direct Charge — upload GR → SP3, Pakta Integritas, LHPB & BASTB otomatis'],
+    'terima-posto': ['Riwayat Penerimaan POSTO', 'Barang masuk ke W204 dari plant lain lewat PO STO (No PO 425…) — dari ZMB51 mvt 101 / 102'],
     'terima-riwayat': ['Riwayat Penerimaan', 'Penerimaan dari upload GR — buka, ubah & cetak ulang SP3, Pakta Integritas, LHPB, BASTB'],
     kembali: ['Pengembalian Material & Penitipan DC', 'BA Pengembalian Material (TKO B7-044) & BA Penitipan Material Direct Charge (Memo VP SCM 2230)'],
     'kembali-riwayat': ['Riwayat Pengembalian Material & Penitipan DC', 'Approval Gerald / Seto, tanda tangan otomatis, masa penitipan Direct Charge & export PDF'],
@@ -384,6 +385,7 @@
     else if (r.name === 'spbi') spbiMod().render(view);
     else if (r.name === 'tor') torMod().render(view);
     else if (r.name === 'terima-riwayat') tgrMod().render(view, 'list');
+    else if (r.name === 'terima-posto') postoMod().render(view);
     else if (r.name === 'kembali') retMod().renderForm();
     else if (r.name === 'kembali-riwayat') retMod().renderHistory();
     updateCartUI();
@@ -1502,6 +1504,11 @@
       persist: function (fn, msg) { return passMod().atomic('data/spbi.js', 'MW_SPBI', 'Monitoring BBM & Pelumas SPBI', fn, msg + ' (' + S.user.name + ')'); }
     });
     return Spbi;
+  }
+  var Posto = null;
+  function postoMod() {
+    if (!Posto) Posto = window.PostoModule({ S: S, esc: esc, toast: toast, loadDet: loadDet, route: function () { return currentRoute().name; } });
+    return Posto;
   }
   var Tor = null;
   function torMod() {

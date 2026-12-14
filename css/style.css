@@ -1102,3 +1102,5 @@ body.ana-lock { overflow: hidden; }
 tr.rb-act td { background: rgba(224, 17, 95, .06); font-weight: 700; }
 tr[data-rb-vb] { cursor: pointer; }
 .rb-one { margin-top: 12px; max-width: 760px; }
+tr.ps-sub > td { background: var(--surface-2); }
+tr.ps-sub table.grid { margin: 2px 0 6px; font-size: 12.5px; }
