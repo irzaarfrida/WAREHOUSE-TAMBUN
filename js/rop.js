@@ -33,7 +33,7 @@
     '291': { label: 'Pergerakan Material Operasional', short: 'Pergerakan Material Operasional (291)', mv: [291, 292] },
     '949': { label: 'Pergerakan Material Project / Investasi', short: 'Pergerakan Material Project (949)', mv: [949, 950] },
     '351': { label: 'Pergerakan Material BAU – Bantuan antar unit', short: 'Pergerakan Material BAU (351)', mv: [351, 352] },
-    both: { label: 'Pergerakan Material gabungan', short: 'Pergerakan Material gabungan (291+949)', mv: [291, 292, 949, 950] }
+    both: { label: 'Pergerakan Material gabungan', short: 'Pergerakan Material gabungan (291+949+351)', mv: [291, 292, 949, 950, 351, 352] }
   };
   var DEF_BASIS = { use: 'all', custom: [291, 949], fm: 'both' };
   var B_ORDER = ['all', '291', '949', '351'];  // urutan tampil (kunci angka di objek JS selalu terurut naik)
@@ -726,7 +726,7 @@
         opt('rbFm', '291', c.fm === '291', 'Pergerakan Material Operasional — ' + mvs([291]), 'Tier 1 = keluar ' + (R.year - 2) + ' &amp; ' + (R.year - 1) + ', Tier 2 = salah satu') +
         opt('rbFm', '949', c.fm === '949', 'Pergerakan Material Project / Investasi — ' + mvs([949]), 'aturan tier sama') +
         opt('rbFm', '351', c.fm === '351', 'Pergerakan Material BAU – Bantuan antar unit — ' + mvs([351]), 'aturan tier sama') +
-        opt('rbFm', 'both', c.fm === 'both', 'Pergerakan Material gabungan — ' + mvs([291, 949]), 'aturan tier sama, dari 291 dan 949') +
+        opt('rbFm', 'both', c.fm === 'both', 'Pergerakan Material gabungan — ' + mvs([291, 949, 351]), 'aturan tier sama, dari 291, 949 dan 351') +
         '<div class="small muted" style="margin-top:6px">Pengeluaran yang dibatalkan (mis. 291 −1 lalu 292 +1) dianggap impas. Hanya material FM (Tier 1/2) yang masuk notifikasi Kritis / Re-order. Pemakaian untuk Safety Stock / ROP diatur di <a href="#/rop">Notifikasi Re-Order Point</a> (sekarang: ' + esc(basisShort(c)) + ').</div></div>';
       return '<details class="card card-pad rb-card"' + (ui.bOpen ? ' open' : '') + ' id="ropBasis" data-rb-part="' + (isUse ? 'use' : 'fm') + '"><summary><span class="section-title" style="margin:0">' + title + '</span>' + (isUse ? (ed ? '' : ' <span class="small muted">— diatur Owner</span>') : ' <span class="small muted">— ' + esc(now) + (ed ? '' : ' · diatur Owner') + '</span>') + '</summary>' +
         body +
@@ -741,7 +741,7 @@
       return '<div class="card card-pad"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h4 class="section-title" style="margin:0">Perbandingan per movement type</h4>' +
         '<div class="chips"><span class="small muted">Lihat dengan basis:</span>' + B_ORDER.map(function (b) { return '<button class="chip-toggle' + (b === act ? ' on' : '') + '" data-rb-vb="' + b + '">' + (b === 'all' ? 'Semua' : esc(BASIS[b].short)) + '</button>'; }).join('') + '</div></div>' +
         '<div class="table-wrap" style="margin-top:8px"><table class="grid"><thead><tr><th>Basis</th><th class="num">Keluar ' + (R.year - 2) + '</th><th class="num">Keluar ' + (R.year - 1) + '</th><th class="num">Keluar ' + R.year + ' (YTD)</th><th class="num">Rata2 / bln</th><th>Tier FM</th><th class="num">Safety stock</th><th class="num">ROP / Min</th><th class="num">Max</th><th class="num">Stok tersedia</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-        '<div class="small muted" style="margin-top:6px">Semua angka bersih setelah pembatalan (292 / 950 / 352). Tier di tiap baris memakai movement type baris itu sendiri (baris Semua: Pergerakan Material gabungan 291+949). Baris tebal = basis yang sedang ditampilkan; status resmi & notifikasi mengikuti basis pemakaian di Notifikasi Re-Order Point.</div></div>';
+        '<div class="small muted" style="margin-top:6px">Semua angka bersih setelah pembatalan (292 / 950 / 352). Tier di tiap baris memakai movement type baris itu sendiri (baris Semua: Pergerakan Material gabungan 291+949+351). Baris tebal = basis yang sedang ditampilkan; status resmi & notifikasi mengikuti basis pemakaian di Notifikasi Re-Order Point.</div></div>';
     }
     function bindBasis(view, again) {
       again = again || renderCek;
