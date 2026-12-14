@@ -1,2 +1,2 @@
 /* Basis perhitungan Re-Order Point — TERENKRIPSI */
-window.MW_ROPB = "MWK1.Jcs+yfadjoGkNkdUhYTJ0kKvmvJsDzbKYTzmSIYLuNHd4OHYvKbcJbk2zdkdrL2yUhT+h3W9YGstAE6orRLTTpvdPQnvdI4d3sHgciSvVdWvnFnqAKgxMZaRBOXoaQ8b+su8ezUK99pLzwpS6Ynx9emPMKfY2h5RUErcLTfnXmW+150plqR8wA==";
+window.MW_ROPB = "MWK1.m2cBW3N8xmXHBnvIXFaD0G33neUto1nZgxIyQ20UGyAuVWcQ/wPhhgeLuQC3zpD4liL5jjlND4jtK6Vn6a0gafCrudcBJ6ZmwthNsDbjfMN8v/VkQU4zOko7Pxluiu9Kk3YncShHvoVDssxXk+CzZDEf7FkAVtgmpKoFxHXXsIEc/oDdDwLmkTHzug==";
