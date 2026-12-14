@@ -12,8 +12,14 @@
     rec: /(valstckrecval|rec(eipt)?s?\.? ?val|receipts? value)/i,
     iss: /(valstckissval|iss(ue)?s?\.? ?val|usage val|issue value)/i,
     boe: /\bboe\b|boe$|^boe|produksi.*boe|boe.*produksi/i,
-    boepd: /boepd/i
+    boepd: /boepd/i,
+    oil: /minyak|\boil\b|^bo\b|\(bo\)|\bbopd\b|\bbbl/i,
+    gas: /mmscf|\bgas\b|\bmscf/i
   };
+  // 1 BOE = 5,8 MSCF (1 MMSCF ≈ 172,41 BOE) — konversi gas ke barel setara minyak
+  var GAS_MSCF_PER_BOE = 5.8;
+  var BULAN_ID = { januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6, juli: 7, agustus: 8, september: 9, oktober: 10, november: 11, desember: 12,
+    january: 1, february: 2, march: 3, may: 5, june: 6, july: 7, august: 8, october: 10, december: 12 };
   var MON = { jan: 1, feb: 2, peb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, ags: 8, sep: 9, okt: 10, oct: 10, nov: 11, nop: 11, des: 12, dec: 12 };
   var pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var isDate = function (v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v); };
@@ -70,7 +76,7 @@
     return wb.SheetNames.some(function (n) { return !!headerRow(aoaOf(XLSX, wb, n), function (h) { return h.iss != null && (h.stock != null || h.rec != null); }); });
   }
   function isProd(XLSX, wb) {
-    return wb.SheetNames.some(function (n) { return !!headerRow(aoaOf(XLSX, wb, n), function (h) { return (h.boe != null || h.boepd != null) && h.iss == null; }); });
+    return wb.SheetNames.some(function (n) { return !!headerRow(aoaOf(XLSX, wb, n), function (h) { return (h.boe != null || h.boepd != null || (h.oil != null && h.gas != null)) && h.iss == null && h.stock == null; }); });
   }
   // → [{ym, stock, iss, rec, hasStock, hasRec, n, chk, guessed}]
   function parseMC9(XLSX, wb, name, fallbackYM) {
@@ -99,23 +105,54 @@
     }
     return [];
   }
-  // → {ym: boe}
-  function parseProd(XLSX, wb, name, fallbackYM) {
+  // Produksi: kolom BOE / BOEPD, atau minyak (BO / BOPD) + gas (MMSCF / MMSCFD) → dikonversi ke BOE.
+  // → {map: {ym: boe}, rows: [{ym, oil, gas, boe, src}], skipped: [label], basis}
+  function parseProdEx(XLSX, wb, name, fallbackYM) {
+    var yName = (String(name || '').match(/20\d\d/) || [])[0];
     for (var si = 0; si < wb.SheetNames.length; si++) {
       var aoa = aoaOf(XLSX, wb, wb.SheetNames[si]);
-      var H = headerRow(aoa, function (h) { return h.boe != null || h.boepd != null; });
+      var H = headerRow(aoa, function (h) { return (h.boe != null || h.boepd != null || h.oil != null || h.gas != null) && h.iss == null; });
       if (!H) continue;
-      var c = H.col, ymF = ymFromName(name) || fallbackYM, out = {}, perDay = c.boe == null;
+      var c = H.col, hd = (aoa[H.i] || []).map(function (x) { return x == null ? '' : String(x); });
+      var yHead = null; aoa.slice(0, H.i + 1).forEach(function (r) { (r || []).forEach(function (x) { var m = x != null && String(x).match(/20\d\d/); if (m && !yHead) yHead = m[0]; }); });
+      var ymF = ymFromName(name) || fallbackYM, out = {}, rows = [], skipped = [];
+      var useBoe = c.boe != null || c.boepd != null, boePerDay = c.boe == null && c.boepd != null;
+      var oilPerDay = c.oil != null && /bopd|per ?hari|\/ ?hari|\/d\b/i.test(hd[c.oil]), gasPerDay = c.gas != null && /mmscfd|scfd|per ?hari|\/ ?hari/i.test(hd[c.gas]);
+      var gasMMscf = c.gas != null && !/\bmscf/i.test(hd[c.gas].replace(/mmscf/ig, ''));
       for (var i = H.i + 1; i < aoa.length; i++) {
-        var r = aoa[i]; if (!r || isTotal(r)) continue;
-        var ym = c.month != null ? parseYM(r[c.month]) : ymF, v = num(r[perDay ? c.boepd : c.boe]);
-        if (!ym || !isFinite(v) || v <= 0) continue;
-        out[ym] = (out[ym] || 0) + (perDay ? v * (c.month != null && isDate(r[c.month]) && aoa.slice(H.i + 1).filter(function (q) { return q && parseYM(q[c.month]) === ym; }).length > 1 ? 1 : days(ym)) : v);
+        var r = aoa[i]; if (!r || r.every(function (v) { return v == null || v === ''; })) continue;
+        if (isTotal(r)) continue;
+        var lab = c.month != null ? r[c.month] : null, ym = null;
+        if (c.month != null) {
+          ym = parseYM(lab);
+          if (!ym && typeof lab === 'string') {
+            var t = lab.trim().toLowerCase();
+            if (/\d\s*[-–]\s*\d|s\.?d\.?|^\d{1,2}\s/.test(t)) { skipped.push(lab.trim()); continue; }   // mis. "1-10 Desember" = bulan belum lengkap
+            var mo = BULAN_ID[t.replace(/[^a-z]/g, '')], y = (t.match(/20\d\d/) || [])[0] || yHead || yName;
+            if (mo && y) ym = y + '-' + pad(mo);
+          }
+        } else ym = ymF;
+        if (!ym) continue;
+        var dd = days(ym), boe = null, oil = null, gas = null, src;
+        if (useBoe) { var v = num(r[boePerDay ? c.boepd : c.boe]); if (!isFinite(v)) continue; boe = boePerDay ? v * dd : v; src = boePerDay ? 'BOEPD × hari' : 'BOE'; }
+        else {
+          oil = c.oil != null ? num(r[c.oil]) : 0; gas = c.gas != null ? num(r[c.gas]) : 0;
+          if (!isFinite(oil)) oil = 0; if (!isFinite(gas)) gas = 0;
+          if (oilPerDay) oil *= dd;
+          if (gasPerDay) gas *= dd;
+          var mscf = gasMMscf ? gas * 1000 : gas;
+          boe = oil + mscf / GAS_MSCF_PER_BOE;
+          src = 'minyak' + (oilPerDay ? ' (BOPD × hari)' : ' (BO)') + ' + gas' + (gasPerDay ? ' (MMSCFD × hari)' : ' (MMSCF)') + ' ÷ ' + String(GAS_MSCF_PER_BOE).replace('.', ',') + ' MSCF/BOE';
+        }
+        if (!(boe > 0)) continue;
+        out[ym] = (out[ym] || 0) + boe;
+        rows.push({ ym: ym, oil: oil, gas: gas, boe: boe, src: src });
       }
-      if (Object.keys(out).length) return out;
+      if (Object.keys(out).length) return { map: out, rows: rows, skipped: skipped, basis: rows[0] ? rows[0].src : '' };
     }
-    return {};
+    return { map: {}, rows: [], skipped: [], basis: '' };
   }
+  function parseProd(XLSX, wb, name, fallbackYM) { return parseProdEx(XLSX, wb, name, fallbackYM).map; }
   // gabungkan ke data TOR: months[ym] = {awal, terima, keluar, akhir, fuel, boe, boeDummy}
   function merge(cur, mc, boe) {
     var D = cur && cur.months ? JSON.parse(JSON.stringify(cur)) : { months: {}, rates: {}, set: { win: 13, fuel: 0, target: 2 } };
@@ -157,5 +194,5 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'MC9');
     return wb;
   }
-  root.TorData = { decodeTxt: decodeTxt, txtToWB: txtToWB, isMC9: isMC9, isProd: isProd, parseMC9: parseMC9, parseProd: parseProd, merge: merge, ymFromName: ymFromName, ymAdd: ymAdd };
+  root.TorData = { GAS_MSCF_PER_BOE: GAS_MSCF_PER_BOE, parseProdEx: parseProdEx, decodeTxt: decodeTxt, txtToWB: txtToWB, isMC9: isMC9, isProd: isProd, parseMC9: parseMC9, parseProd: parseProd, merge: merge, ymFromName: ymFromName, ymAdd: ymAdd };
 })(this);

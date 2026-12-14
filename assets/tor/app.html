@@ -174,7 +174,7 @@ Sumber: <a href="https://www.bi.go.id/id/statistik/informasi-kurs/jisdor/default
 <li class="st" id="wS3"><h3><i>3</i>Produksi BOE bulan yang sama</h3>
 <div class="seg" role="group" aria-label="Cara isi produksi"><button id="wPm1" aria-pressed="true">Ketik angka</button><button id="wPm2" aria-pressed="false">Unggah Excel produksi</button></div>
 <div id="wP1"></div>
-<div id="wP2" hidden><div class="drop" id="wDrop2" tabindex="0" role="button" style="margin-top:8px">Tarik file produksi (.xlsx: kolom bulan + kolom BOE) ke sini atau klik untuk memilih</div><input type="file" id="wF2" accept=".xlsx,.xls,.xlsm,.csv" hidden><div class="res" id="wR2"></div></div></li>
+<div id="wP2" hidden><div class="drop" id="wDrop2" tabindex="0" role="button" style="margin-top:8px">Tarik file produksi (mis. Prod_Recap_2026.xlsx: kolom Bulan + Minyak (BO) + Gas (MMSCF), atau kolom BOE) ke sini atau klik untuk memilih</div><input type="file" id="wF2" accept=".xlsx,.xls,.xlsm,.csv" hidden><div class="res" id="wR2"></div></div></li>
 <li class="st" id="wS4"><h3><i>4</i>Periksa hasil &amp; simpan</h3><div id="wR4"><p class="note" style="margin:0">Hasil TOR dan MP/P muncul setelah file MC.9 terbaca.</p></div></li>
 </ol>
 <div class="msg" id="wMsg"></div>
@@ -523,17 +523,13 @@ function wizP1(){
   wizS3()}
 function wizS3(){const ms=wizMonths();$("wS3").classList.toggle("done",ms.length>0&&ms.every(ym=>W.boe[ym]>0||(S.months[ym]&&S.months[ym].boe>0&&!S.months[ym].boeDummy)))}
 async function wizFile2(f){
-  try{const wb=await readWB(f);let pick=null;
-    for(const n of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});const h=findHeader(aoa,["month","boe"]);if(h>=0){pick={aoa,h};break}}
-    if(!pick)throw new Error("kolom bulan / BOE tidak ditemukan");
-    const hd=pick.aoa[pick.h].map(c=>c==null?"":String(c).trim()),cM=hd.findIndex(c=>c&&RX.month.test(c)),cB=hd.findIndex(c=>c&&RX.boe.test(c));
-    if(cB<0)throw new Error("kolom BOE tidak ditemukan");
-    const agg={};for(let i=pick.h+1;i<pick.aoa.length;i++){const r=pick.aoa[i];if(!r)continue;if(r.some(c=>typeof c==="string"&&/^\s*(total|jumlah|grand)/i.test(c)))continue;
-      const ym=cM>=0?parseYM(r[cM]):(wizMonths()[0]||null);const v=cellNum(r[cB]);if(!ym||!isFinite(v))continue;agg[ym]=(agg[ym]||0)+v}
-    const ks=Object.keys(agg).sort();if(!ks.length)throw new Error("tidak ada baris produksi terbaca");
+  try{const wb=await readWB(f);const TD=(()=>{try{return parent.TorData}catch(e){return null}})();if(!TD)throw new Error("pembaca produksi belum termuat, muat ulang halaman");
+    const px=TD.parseProdEx(XLSX,wb,f.name,wizMonths()[0]||ymAdd(curYM,-1)),agg=px.map;
+    const ks=Object.keys(agg).sort();if(!ks.length)throw new Error("kolom BOE / BOEPD atau Minyak (BO) + Gas (MMSCF) tidak ditemukan");
     for(const k of ks)W.boe[k]=agg[k];
     const need=wizMonths(),miss=need.filter(m=>!(agg[m]>0));
-    $("wR2").innerHTML=`<p class="note" style="margin:8px 0 0"><span class="ok">✓</span> ${esc(f.name)}: ${ks.length} bulan (${lab(ks[0])} – ${lab(ks[ks.length-1])}).${need.length?` Untuk bulan MC.9: ${need.map(m=>lab(m)+" "+(agg[m]>0?nf(agg[m],0)+" BOE":"<b class=bad>tidak ada</b>")).join(" · ")}`:""}${miss.length?" — isi manual lewat \"Ketik angka\".":""}</p>`;
+    const tb=px.rows.some(r=>r.oil!=null)?`<div class="scroll" style="margin-top:6px"><table><thead><tr><th>Bulan</th><th>Minyak (BO)</th><th>Gas (MMSCF)</th><th>BOE</th></tr></thead><tbody>${px.rows.map(r=>`<tr><td>${lab(r.ym)}</td><td>${nf(r.oil,0)}</td><td>${nf(r.gas,1)}</td><td><b>${nf(r.boe,0)}</b></td></tr>`).join("")}</tbody></table></div>`:"";
+    $("wR2").innerHTML=`<p class="note" style="margin:8px 0 0"><span class="ok">✓</span> ${esc(f.name)}: ${ks.length} bulan (${lab(ks[0])} – ${lab(ks[ks.length-1])}) · ${esc(px.basis)}.${px.skipped.length?" Dilewati (bulan belum lengkap): "+esc(px.skipped.join(", "))+".":""}${need.length?` Untuk bulan MC.9: ${need.map(m=>lab(m)+" "+(agg[m]>0?nf(agg[m],0)+" BOE":"<b class=bad>tidak ada</b>")).join(" · ")}`:""}${miss.length?" — isi manual lewat \"Ketik angka\".":""}</p>${tb}`;
     wizP1();wizSum()}catch(e){$("wR2").innerHTML=`<p class="bad note" style="margin:8px 0 0">${esc(f.name)}: ${esc(e.message)}</p>`}}
 function wizBuild(){
   const M={...S.months};

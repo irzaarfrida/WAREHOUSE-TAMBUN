@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214n'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214o'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1930,10 +1930,12 @@
           'Cek header: <b>Material · ValStockValue · ValStckIssValue · ValStckRecValue</b> dan ada baris <b>Total</b>.',
           'Export → <b>Spreadsheet (.xlsx)</b> atau <b>Local File → Unconverted (.txt)</b> — dua-duanya bisa diupload. <b>Nama file sebaiknya memuat bulan data</b> (mis. MC9_' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear() + '.txt); tanpa bulan di nama file dianggap bulan lalu.'],
         extra: '<div class="small muted" style="margin-top:8px">Dipakai di menu <a href="#/tor">TOR &amp; MP/P Persediaan</a>: stok akhir, issued &amp; received per bulan (Rupiah → US$ dengan kurs tertinggi bulan itu). Bulan yang sama ditimpa; jumlah per material dicek terhadap baris Total.</div>' }) +
-      card({ rem: R.boe, tc: 'PRODUKSI', title: 'Produksi BOE ' + esc(home) + ' (MP/P)', freq: 'Setiap ganti bulan', freqCls: 'ro', file: 'PRODUKSI_' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear(),
-        steps: ['Ambil produksi bulan lalu (BOE) dari laporan produksi / PE.', 'Isi Excel dengan kolom <b>Bulan</b> dan <b>Produksi BOE</b> (total sebulan) — atau kolom <b>BOEPD</b> (rata-rata harian, dikali jumlah hari otomatis). Boleh banyak bulan sekaligus, 1 baris = 1 bulan; boleh juga data harian (tanggal + BOE).',
-          'Tanpa kolom bulan? Cukup 1 angka BOE, bulan diambil dari nama file (MM.YYYY).',
-          'Upload di kotak upload di atas, boleh bersamaan dengan file MC.9 bulan yang sama.'],
+      card({ rem: R.boe, tc: 'PRODUKSI', title: 'Produksi ' + esc(home) + ' (MP/P)', freq: 'Setiap ganti bulan', freqCls: 'ro', file: 'Prod_Recap_' + new Date(y, m - 1, 1).getFullYear(),
+        steps: ['Ambil rekap produksi bulanan dari laporan produksi / PE.',
+          'Format Excel (1 baris = 1 bulan): kolom <b>Bulan ' + new Date(y, m - 1, 1).getFullYear() + '</b> (Januari, Februari, …) + <b>Minyak (BO)</b> + <b>Gas (MMSCF)</b> — total per bulan. Tidak perlu kolom BOE: web mengonversi otomatis <b>BOE = minyak (BO) + gas (MMSCF) × 1.000 ÷ 5,8</b> (1 BOE = 5,8 MSCF; 1 MMSCF ≈ 172,4 BOE).',
+          'Juga dibaca: kolom <b>BOPD</b> / <b>MMSCFD</b> (rata-rata harian, dikali jumlah hari), atau langsung kolom <b>BOE</b> / <b>BOEPD</b>.',
+          'Tahun diambil dari judul kolom bulan (mis. "Bulan ' + new Date(y, m - 1, 1).getFullYear() + '") atau dari nama file. Baris bulan berjalan yang belum lengkap (mis. "1-10 Desember") dan baris Total dilewati otomatis.',
+          'Boleh berisi semua bulan sekaligus — bulan yang sudah ada ditimpa dengan angka terbaru. Upload di kotak upload di atas, boleh bersamaan dengan file MC.9.'],
         extra: '<div class="small muted" style="margin-top:8px">MP/P = rata-rata nilai persediaan (US$) ÷ total produksi BOE dalam jendela bergulir. Produksi juga bisa diketik langsung di menu <a href="#/tor">TOR &amp; MP/P</a> → Update data bulanan.</div>' }) +
       card({ rem: R.rkm, tc: 'RKM', title: 'Rencana Kebutuhan Material ' + homeName(), freq: 'Setahun sekali', freqCls: 'ro', file: 'RKM_' + (now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear()),
         steps: ['Kumpulkan RKM tahun berjalan dari unit kerja (biasanya awal tahun / akhir tahun sebelumnya).',
@@ -2241,10 +2243,11 @@
               (x.guessed ? '\n   ⚠ bulan tidak ada di nama file → dianggap ' + BULAN[+x.ym.slice(5) - 1] + ' ' + x.ym.slice(0, 4) + '. Kalau salah, ganti nama file jadi MC9_MM.YYYY lalu upload ulang.' : ''));
           });
         } else {
-          var bm = TorData.parseProd(XLSX, twb, tf.name, prevYM), bk = Object.keys(bm).sort();
-          if (!bk.length) throw new Error('kolom BOE / BOEPD tidak terbaca');
+          var px = TorData.parseProdEx(XLSX, twb, tf.name, prevYM), bm = px.map, bk = Object.keys(bm).sort();
+          if (!bk.length) throw new Error('kolom BOE / BOEPD atau Minyak (BO) + Gas (MMSCF) tidak terbaca');
           bk.forEach(function (k) { tBoe[k] = bm[k]; });
-          tlog.push('✓ ' + tf.name + ' → produksi BOE ' + bk.map(function (k) { return BULAN[+k.slice(5) - 1].slice(0, 3) + ' ' + k.slice(0, 4) + ' ' + nf0.format(Math.round(bm[k])); }).join(' · '));
+          tlog.push('✓ ' + tf.name + ' → produksi ' + bk.length + ' bulan (' + px.basis + '):\n   ' + bk.map(function (k) { return BULAN[+k.slice(5) - 1].slice(0, 3) + ' ' + k.slice(0, 4) + ' ' + nf0.format(Math.round(bm[k])) + ' BOE'; }).join(' · ') +
+            (px.skipped.length ? '\n   – dilewati (bulan belum lengkap): ' + px.skipped.join(', ') : ''));
         }
       } catch (e) { tlog.push('✗ ' + tf.name + ' (TOR & MP/P): ' + e.message); }
     }
