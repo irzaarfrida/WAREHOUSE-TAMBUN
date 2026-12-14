@@ -37,18 +37,19 @@
     }
 
     // ---------- kirim ke Telegram ----------
+    // Kirim sebagai form biasa (tanpa header JSON) supaya browser tidak melakukan "preflight" CORS yang ditolak Telegram.
+    function form(params) { var f = new URLSearchParams(); Object.keys(params || {}).forEach(function (k) { var v = params[k]; f.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v)); }); return f; }
     async function api(token, method, params) {
       var url = 'https://api.telegram.org/bot' + token + '/' + method;
       try {
-        var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params || {}) });
+        var r = await fetch(url, { method: 'POST', body: form(params) });
         var j = await r.json();
         if (!j.ok) throw new Error(j.description || ('HTTP ' + r.status));
         return j.result;
       } catch (e) {
         if (method !== 'sendMessage' || !(e instanceof TypeError)) throw e;
-        // browser memblokir CORS: kirim sebagai form biasa (pesan tetap terkirim, balasan tidak bisa dibaca)
-        var fd2 = new URLSearchParams(); Object.keys(params).forEach(function (k) { fd2.append(k, typeof params[k] === 'object' ? JSON.stringify(params[k]) : params[k]); });
-        await fetch(url, { method: 'POST', mode: 'no-cors', body: fd2 });
+        // balasan tidak bisa dibaca browser: kirim tanpa membaca balasan (pesan tetap terkirim)
+        await fetch(url, { method: 'POST', mode: 'no-cors', body: form(params) });
         return { opaque: true };
       }
     }
