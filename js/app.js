@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214i'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214j'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -2042,7 +2042,7 @@
       '</div>';
     view.innerHTML =
       '<div class="card card-pad toolbar"><div><div class="small muted">Masuk sebagai</div><b style="font-size:16px">' + esc(S.user.name) + '</b> ' + roleBadge(S.user.role) + '</div><span class="spacer"></span><button class="btn" data-act="logout">Keluar</button></div>' + themeCard() +
-      ownerHtml + (isOwner() ? passMod().signCard() : '') + (canAdminFleet() ? fleet().masterCard() : '') + (isOwner() ? heroCard() : '') + synCard() + menuMod().card() +
+      ownerHtml + (isOwner() ? activityCard() : '') + (isOwner() ? passMod().signCard() : '') + (canAdminFleet() ? fleet().masterCard() : '') + (isOwner() ? heroCard() : '') + synCard() + menuMod().card() +
       '<div class="card card-pad" style="margin-top:16px"><h4 class="section-title">Field &amp; Kode Plant</h4>' +
       '<p class="muted small" style="margin-top:0">Field "Home" = field Anda (stok utama & pemakaian). Centang "Kolom utama" agar field tampil sebagai kolom di Cari Material (default: Lirik, Jambi, Pangkalan Susu). Field lain dicek lewat tombol <b>Cek field lain</b>. Satu field boleh punya beberapa plant, pisahkan dengan koma. Pengaturan ini berlaku di browser ini.</p>' +
       '<div class="table-wrap"><table class="grid"><thead><tr><th class="c">Home</th><th class="c">Kolom utama</th><th>Zona</th><th>Nama Field</th><th>Kode Plant</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
@@ -2055,6 +2055,7 @@
       '<div class="toolbar" style="margin-top:16px"><button class="btn primary" data-act="save-settings">Simpan Pengaturan</button><button class="btn" data-act="reset-settings">Kembalikan default</button><span class="spacer"></span><button class="btn danger" data-act="wipe">' + ICON.trash + ' Kosongkan Call Order &amp; cache browser</button></div>';
     collapseSettings(view);
     if (isOwner()) passMod().fillSignCard();
+    if (isOwner()) fillActivity();
   }
   // Pengaturan ringkas: setiap kartu (kecuali akun) jadi bagian buka-tutup; status buka diingat di browser
   function collapseSettings(root) {
@@ -2762,6 +2763,84 @@
     if (isOwner()) passMod().load().then(refreshPassNav, function () {});
     if (canReceiving()) recvMod().load().then(refreshPassNav, function () {});
     if (canReceiving()) retMod().load().then(refreshPassNav, function () {});
+    setTimeout(recordActivity, 4000);
+  }
+
+  // ================= Aktivitas pengguna (terakhir aktif) =================
+  // Dicatat terenkripsi di data/activity.js saat login / membuka website — maks. 1x per 3 jam per akun & perangkat.
+  // Hanya akun yang punya akses simpan (token bersama); Viewer tidak tercatat. Tanpa prompt password.
+  var ACT_PATH = 'data/activity.js', ACT_GAP = 3 * 3600e3, ACT_KEEP_DAYS = 60, ACT_MAX = 4000, actBusy = false;
+  function deviceLabel() {
+    var ua = navigator.userAgent || '', mob = /Mobi|Android|iPhone|iPad|iPod/i.test(ua);
+    var os = /Windows/i.test(ua) ? 'Windows' : /iPhone|iPad|iPod/i.test(ua) ? 'iOS' : /Android/i.test(ua) ? 'Android' : /Mac OS X|Macintosh/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : '';
+    var br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    return (/iPad|Tablet/i.test(ua) ? 'Tablet' : mob ? 'HP' : 'Laptop/PC') + (os ? ' · ' + os : '') + ' · ' + br;
+  }
+  async function recordActivity() {
+    if (!S.user || actBusy || !ghToken() || document.visibilityState === 'hidden') return;
+    var k = 'act:' + S.user.id, last = 0;
+    try { last = +Store.load(k) || 0; } catch (e) { last = 0; }
+    if (Date.now() - last < ACT_GAP) return;
+    actBusy = true;
+    var me = { id: S.user.id, name: S.user.name, role: S.user.role }, at = new Date().toISOString(), dev = deviceLabel();
+    try {
+      await passMod().atomic(ACT_PATH, 'MW_ACT', 'Aktivitas pengguna', function (cur) {
+        cur = cur && cur.u ? cur : { u: {}, log: [] };
+        var o = cur.u[me.id] || {};
+        cur.u[me.id] = { n: me.name, r: me.role, last: at, dev: dev, first: o.first || at };
+        cur.log.unshift([at, me.id, me.name, me.role, dev]);
+        var lim = new Date(Date.now() - ACT_KEEP_DAYS * 864e5).toISOString();
+        cur.log = cur.log.filter(function (x) { return x[0] >= lim; }).slice(0, ACT_MAX);
+        return cur;
+      }, 'Aktivitas: ' + me.name + ' membuka website');
+      try { Store.save(k, Date.now()); } catch (e) {}
+      S.actData = null;
+    } catch (e) { /* gagal mencatat tidak mengganggu pemakaian */ }
+    finally { actBusy = false; }
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(recordActivity, 1500); });
+  function agoText(iso) {
+    var d = (Date.now() - new Date(iso).getTime()) / 6e4;
+    if (d < 2) return 'baru saja';
+    if (d < 60) return Math.round(d) + ' menit lalu';
+    var t = new Date(iso), now = new Date(), hm = ('0' + t.getHours()).slice(-2) + '.' + ('0' + t.getMinutes()).slice(-2);
+    if (t.toDateString() === now.toDateString()) return 'hari ini ' + hm;
+    var y = new Date(now.getTime() - 864e5);
+    if (t.toDateString() === y.toDateString()) return 'kemarin ' + hm;
+    return fmtDate(iso.slice(0, 10)) + ' ' + hm;
+  }
+  function activityCard() {
+    return '<div class="card card-pad" style="margin-top:16px" id="actCard"><h4 class="section-title">Aktivitas pengguna</h4>' +
+      '<p class="muted small" style="margin-top:0">Kapan tiap akun terakhir membuka website (dicatat saat login / membuka website, paling sering 1x per 3 jam per akun). Ini bukan status online real-time. Akun <b>Viewer</b> dan akun yang belum diberi akses simpan tidak tercatat.</p>' +
+      '<div id="actBody" class="small muted">Memuat aktivitas…</div></div>';
+  }
+  async function fillActivity() {
+    var box = $('#actBody');
+    if (!box) return;
+    try {
+      if (!S.actData) S.actData = (await passMod().readJSON(ACT_PATH)) || { u: {}, log: [] };
+    } catch (e) { box.innerHTML = '<span style="color:var(--bad)">Gagal memuat aktivitas: ' + esc(e.message) + '</span>'; return; }
+    var A = S.actData, now = Date.now(), d30 = new Date(now - 30 * 864e5).toISOString(), today = new Date().toDateString();
+    var cnt = {}; (A.log || []).forEach(function (x) { if (x[0] >= d30) cnt[x[1]] = (cnt[x[1]] || 0) + 1; });
+    var list = (S.users || []).map(function (u) { var a = A.u[u.id] || null; return { u: u, a: a }; });
+    Object.keys(A.u).forEach(function (id) { if (!list.some(function (x) { return x.u.id === id; })) list.push({ u: { id: id, name: A.u[id].n, role: A.u[id].r, gone: true }, a: A.u[id] }); });
+    list.sort(function (x, y) { return (y.a ? y.a.last : '').localeCompare(x.a ? x.a.last : '') || x.u.name.localeCompare(y.u.name); });
+    var nToday = list.filter(function (x) { return x.a && new Date(x.a.last).toDateString() === today; }).length;
+    var rows = list.map(function (x) {
+      var a = x.a, st;
+      if (!a) st = x.u.role === 'lihat' ? '<span class="badge">tidak tercatat (Viewer)</span>' : '<span class="badge">belum tercatat</span>';
+      else if (now - new Date(a.last).getTime() < 15 * 6e4) st = '<span class="badge ok">● baru saja aktif</span>';
+      else if (new Date(a.last).toDateString() === today) st = '<span class="badge ok">aktif hari ini</span>';
+      else if (now - new Date(a.last).getTime() < 7 * 864e5) st = '<span class="badge warn">minggu ini</span>';
+      else st = '<span class="badge">lebih dari 7 hari</span>';
+      return '<tr><td><b>' + esc(x.u.name) + '</b>' + (x.u.gone ? ' <span class="small muted">(akun dihapus)</span>' : '') + '</td><td>' + roleBadge(x.u.role) + '</td><td>' + st + '</td><td>' + (a ? esc(agoText(a.last)) : '—') + '</td><td class="small">' + (a ? esc(a.dev || '—') : '—') + '</td><td class="num">' + (cnt[x.u.id] || 0) + '</td></tr>';
+    }).join('');
+    var log = (A.log || []).slice(0, 100).map(function (x) { return '<tr><td>' + esc(agoText(x[0])) + '</td><td><b>' + esc(x[2]) + '</b></td><td>' + roleBadge(x[3]) + '</td><td class="small">' + esc(x[4] || '') + '</td></tr>'; }).join('');
+    box.className = '';
+    box.innerHTML = '<div class="toolbar" style="margin-bottom:8px"><span class="badge ok">' + nToday + ' akun aktif hari ini</span><span class="small muted">dari ' + (S.users || []).length + ' akun</span><span class="spacer"></span><button class="btn sm" data-act="act-refresh">Muat ulang</button></div>' +
+      '<div class="table-wrap"><table class="grid"><thead><tr><th>Akun</th><th>Peran</th><th>Status</th><th>Terakhir aktif</th><th>Perangkat</th><th class="num">Kunjungan 30 hari</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:700">Riwayat kunjungan (100 terakhir, disimpan ' + ACT_KEEP_DAYS + ' hari)</summary>' +
+      (log ? '<div class="table-wrap" style="margin-top:6px"><table class="grid"><thead><tr><th>Waktu</th><th>Akun</th><th>Peran</th><th>Perangkat</th></tr></thead><tbody>' + log + '</tbody></table></div>' : '<div class="small muted">Belum ada catatan.</div>') + '</details>';
   }
 
   // ================= Event handlers =================
@@ -2986,6 +3065,7 @@
         toast(themePref() === 'dark' ? 'Dark Mode aktif' : themePref() === 'auto' ? 'Tema mengikuti pengaturan perangkat' : 'Tema terang aktif');
       }
       else if (act === 'analisa') { anaMod().open(a.getAttribute('data-m')); }
+      else if (act === 'act-refresh') { S.actData = null; var ab = $('#actBody'); if (ab) { ab.className = 'small muted'; ab.textContent = 'Memuat aktivitas…'; } fillActivity(); }
       else if (act === 'audit-open') { openAudit(); }
       else if (act === 'hero-upload') { uploadHero($('#heroFile').files); }
       else if (act === 'hero-del') {
