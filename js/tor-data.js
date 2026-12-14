@@ -138,5 +138,24 @@
     });
     return D;
   }
-  root.TorData = { isMC9: isMC9, isProd: isProd, parseMC9: parseMC9, parseProd: parseProd, merge: merge, ymFromName: ymFromName, ymAdd: ymAdd };
+  // MC.9 "Unconverted"/teks dari SAP (.txt, kolom dipisah tab, angka bertitik + kolom IDR) → workbook
+  function decodeTxt(buf) {
+    var u = new Uint8Array(buf);
+    if (u[0] === 0xFF && u[1] === 0xFE) return new TextDecoder('utf-16le').decode(u);
+    if (u[0] === 0xFE && u[1] === 0xFF) return new TextDecoder('utf-16be').decode(u);
+    var t = new TextDecoder('utf-8').decode(u);
+    return t.indexOf('\uFFFD') >= 0 ? new TextDecoder('windows-1252').decode(u) : t;
+  }
+  function txtToWB(XLSX, text) {
+    var lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/), aoa = [];
+    var sep = lines.some(function (l) { return l.indexOf('\t') >= 0; }) ? '\t' : '|';
+    lines.forEach(function (l) {
+      if (/^[\s\-|]*$/.test(l)) { aoa.push([]); return; }
+      aoa.push(l.split(sep).map(function (c) { return c.trim(); }));
+    });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'MC9');
+    return wb;
+  }
+  root.TorData = { decodeTxt: decodeTxt, txtToWB: txtToWB, isMC9: isMC9, isProd: isProd, parseMC9: parseMC9, parseProd: parseProd, merge: merge, ymFromName: ymFromName, ymAdd: ymAdd };
 })(this);

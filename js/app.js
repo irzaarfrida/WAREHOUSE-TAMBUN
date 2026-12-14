@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214m'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214n'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1928,7 +1928,7 @@
           'Valuation: <b>Standard</b>. Analysis Currency &amp; Exception dikosongkan → Execute <b class="mono">F8</b>.',
           'Di Basic List klik ikon <b>Choose Key Figures</b> (sebelah kiri tombol ◀ ▶). Susun <i>Selection criteria</i>: <b>Valuated Stock Value</b>, <b>Val. stck iss. value</b>, <b>Val. stck rec. value</b> (ambil dari <i>Pool</i> dengan ◀, keluarkan Valuated stock &amp; Consignment stock) → ✔.',
           'Cek header: <b>Material · ValStockValue · ValStckIssValue · ValStckRecValue</b> dan ada baris <b>Total</b>.',
-          'Export → Spreadsheet (.xlsx). <b>Nama file wajib memuat bulan data</b> (MM.YYYY).'],
+          'Export → <b>Spreadsheet (.xlsx)</b> atau <b>Local File → Unconverted (.txt)</b> — dua-duanya bisa diupload. <b>Nama file sebaiknya memuat bulan data</b> (mis. MC9_' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear() + '.txt); tanpa bulan di nama file dianggap bulan lalu.'],
         extra: '<div class="small muted" style="margin-top:8px">Dipakai di menu <a href="#/tor">TOR &amp; MP/P Persediaan</a>: stok akhir, issued &amp; received per bulan (Rupiah → US$ dengan kurs tertinggi bulan itu). Bulan yang sama ditimpa; jumlah per material dicek terhadap baris Total.</div>' }) +
       card({ rem: R.boe, tc: 'PRODUKSI', title: 'Produksi BOE ' + esc(home) + ' (MP/P)', freq: 'Setiap ganti bulan', freqCls: 'ro', file: 'PRODUKSI_' + pad(new Date(y, m - 1, 1).getMonth() + 1) + '.' + new Date(y, m - 1, 1).getFullYear(),
         steps: ['Ambil produksi bulan lalu (BOE) dari laporan produksi / PE.', 'Isi Excel dengan kolom <b>Bulan</b> dan <b>Produksi BOE</b> (total sebulan) — atau kolom <b>BOEPD</b> (rata-rata harian, dikali jumlah hari otomatis). Boleh banyak bulan sekaligus, 1 baris = 1 bulan; boleh juga data harian (tanggal + BOE).',
@@ -2214,8 +2214,13 @@
     var tMc = [], tBoe = {}, tlog = [], rest2 = [], now0 = new Date();
     var prevYM = TorData.ymAdd(now0.getFullYear() + '-' + ('0' + (now0.getMonth() + 1)).slice(-2), -1);
     for (var ti = 0; ti < files.length; ti++) {
-      var tf = files[ti], kind = null, tbuf = null;
-      if (/\.(xls[xm]?|csv)$/i.test(tf.name)) {
+      var tf = files[ti], kind = null, tbuf = null, twb0 = null;
+      if (/\.txt$/i.test(tf.name)) {
+        try {
+          var ttxt = TorData.decodeTxt(await tf.arrayBuffer());
+          if (/ValSt(oc)?c?kVal|ValStck(Iss|Rec)Val/i.test(ttxt.slice(0, 4000))) { twb0 = TorData.txtToWB(XLSX, ttxt); kind = TorData.isMC9(XLSX, twb0) ? 'mc9' : null; }
+        } catch (e) { kind = null; }
+      } else if (/\.(xls[xm]?|csv)$/i.test(tf.name)) {
         try {
           tbuf = await tf.arrayBuffer();
           var head = XLSX.read(new Uint8Array(tbuf), { type: 'array', sheetRows: 40 });
@@ -2225,7 +2230,7 @@
       if (!kind) { rest2.push(tf); continue; }
       loading('Membaca ' + (kind === 'mc9' ? 'MC.9' : 'produksi BOE') + ' dari ' + tf.name + '…');
       try {
-        var twb = XLSX.read(new Uint8Array(tbuf), { type: 'array', cellDates: true });
+        var twb = twb0 || XLSX.read(new Uint8Array(tbuf), { type: 'array', cellDates: true });
         if (kind === 'mc9') {
           var rows = TorData.parseMC9(XLSX, twb, tf.name, prevYM);
           if (!rows.length) throw new Error('kolom ValStockValue / ValStckIssValue tidak terbaca');

@@ -164,12 +164,12 @@ Sumber: <a href="https://www.bi.go.id/id/statistik/informasi-kurs/jisdor/default
 <li><b>Valuation</b>: pilih <b>Standard</b>. Analysis Currency dan Exception dikosongkan, lalu <b>Execute</b> <span class="kbd">F8</span>.</li>
 <li>Di layar <b>Basic List</b>, klik ikon <b>Choose Key Figures</b> (ikon di sebelah kiri tombol ◀ ▶). Susun kolom <b>Selection criteria</b> menjadi: <b>Valuated Stock Value</b>, <b>Val. stck iss. value</b> (ValStckIssValue) dan <b>Val. stck rec. value</b> (ValStckRecValue). Pindahkan dari <i>Pool</i> dengan tombol ◀, keluarkan kolom lain (Valuated stock, Consignment stock), lalu klik ✔.</li>
 <li>Pastikan header tabel: <b>Material · ValStockValue · ValStckIssValue · ValStckRecValue</b> dan ada baris <b>Total</b>.</li>
-<li>Export ke Excel: menu <b>Material Analysis → Export → Spreadsheet</b> (atau klik kanan → Spreadsheet), simpan .xlsx. Beri nama yang memuat bulannya, mis. <i>MC9 W204 11.2026.xlsx</i>.</li>
+<li>Export: menu <b>Material Analysis → Export → Spreadsheet</b> (.xlsx), atau <b>System → List → Save → Local File → Unconverted</b> (.txt) — keduanya bisa diunggah. Beri nama yang memuat bulannya, mis. <i>MC9 W204 11.2026.xlsx</i>.</li>
 </ol>
 <p class="note" style="margin:8px 0 0">Satu file = satu bulan. Untuk beberapa bulan sekaligus, ulangi per bulan lalu unggah semua filenya bersamaan.</p></li>
 <li class="st" id="wS2"><h3><i>2</i>Unggah file MC.9</h3>
-<div class="drop" id="wDrop1" tabindex="0" role="button">Tarik file MC.9 (.xlsx) ke sini atau klik untuk memilih — boleh beberapa file</div>
-<input type="file" id="wF1" accept=".xlsx,.xls,.xlsm,.csv" multiple hidden>
+<div class="drop" id="wDrop1" tabindex="0" role="button">Tarik file MC.9 (.xlsx atau .txt) ke sini atau klik untuk memilih — boleh beberapa file</div>
+<input type="file" id="wF1" accept=".xlsx,.xls,.xlsm,.csv,.txt" multiple hidden>
 <div class="res" id="wR1"></div></li>
 <li class="st" id="wS3"><h3><i>3</i>Produksi BOE bulan yang sama</h3>
 <div class="seg" role="group" aria-label="Cara isi produksi"><button id="wPm1" aria-pressed="true">Ketik angka</button><button id="wPm2" aria-pressed="false">Unggah Excel produksi</button></div>
@@ -482,6 +482,7 @@ function parseMC9(wb,name){
     const cS=col("stock"),cI=col("iss"),cR=col("rec"),cM=col("month");if(cI<0||(cS<0&&cR<0))continue;
     let ymF=ymFromName(name);
     if(!ymF){for(const r of aoa.slice(0,h))for(const c of r||[]){if(c==null)continue;const t=String(c);const m=t.match(/(0?[1-9]|1[0-2])\.(20\d\d)/);if(m){ymF=m[2]+"-"+m[1].padStart(2,"0");break}}}
+    let guessed=false;if(!ymF&&cM<0){ymF=ymAdd(curYM,-1);guessed=true}
     const agg={},tot={};let rows=0;
     for(let i=h+1;i<aoa.length;i++){const r=aoa[i];if(!r||r.every(c=>c==null||c===""))continue;
       const isTot=r.some(c=>typeof c==="string"&&/^\s*(\*|total|result|overall|jumlah|grand|subtotal)/i.test(c));
@@ -493,12 +494,14 @@ function parseMC9(wb,name){
     const out=[];
     for(const k of new Set([...Object.keys(agg),...Object.keys(tot)])){const a=agg[k],t=tot[k];const use=a&&a.n?a:t;if(!use)continue;
       const chk=a&&a.n&&t?Math.abs(a.s-t.s)<=Math.max(1,Math.abs(t.s)*1e-6)&&Math.abs(a.i-t.i)<=Math.max(1,Math.abs(t.i)*1e-6):null;
-      out.push({ym:k==="?"?null:k,stock:use.s,iss:use.i,rec:use.r,hasStock:cS>=0,hasRec:cR>=0,n:a?a.n:0,chk,file:name,sheet:n})}
+      out.push({ym:k==="?"?null:k,stock:use.s,iss:use.i,rec:use.r,hasStock:cS>=0,hasRec:cR>=0,n:a?a.n:0,chk,file:name,sheet:n,guessed:guessed&&k===ymF})}
     return out}
   return null}
 /* XLSX dipinjam dari halaman induk: ArrayBuffer iframe beda realm, jadi disalin ke Uint8Array milik induk */
 const U8=(()=>{try{return parent.Uint8Array||Uint8Array}catch(e){return Uint8Array}})();
-async function readWB(f){return XLSX.read(new U8(await f.arrayBuffer()),{type:"array",cellDates:true})}
+async function readWB(f){
+  if(/\.txt$/i.test(f.name)){const TD=(()=>{try{return parent.TorData}catch(e){return null}})();if(!TD)throw new Error("pembaca .txt belum termuat, muat ulang halaman");return TD.txtToWB(XLSX,TD.decodeTxt(await f.arrayBuffer()))}
+  return XLSX.read(new U8(await f.arrayBuffer()),{type:"array",cellDates:true})}
 async function wizFiles1(list){
   if(!window.XLSX){$("wMsg").textContent="Pustaka Excel belum termuat, coba lagi sebentar.";return}
   for(const f of list){try{const r=parseMC9(await readWB(f),f.name);
@@ -509,7 +512,7 @@ function wizR1(){
   const fs=W.files;W.mc={};
   for(const x of fs)if(!x.err&&x.ym)W.mc[x.ym]=x;
   $("wR1").innerHTML=fs.length?`<div class="scroll"><table><thead><tr><th>File</th><th>Bulan</th><th>Material</th><th>Stok akhir</th><th>Issued</th><th>Received</th><th>Cek Total</th><th></th></tr></thead><tbody>${fs.map((x,i)=>x.err?`<tr><td>${esc(x.file)}</td><td colspan="6" class="bad" style="text-align:left">${esc(x.err)}</td><td><button data-wdel="${i}" style="min-height:30px">×</button></td></tr>`:
-    `<tr><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title="${esc(x.file)}">${esc(x.file)}</td><td><input type="month" data-wym="${i}" value="${x.ym||""}" style="min-height:34px;width:150px;text-align:left"${x.ym?"":' aria-invalid="true"'}></td><td>${nf(x.n,0)}</td><td>${x.hasStock?rp(x.stock):"–"}</td><td>${rp(x.iss)}</td><td>${x.hasRec?rp(x.rec):"–"}</td><td>${x.chk==null?"–":x.chk?'<span class="ok">✓ sama</span>':'<span class="bad">beda</span>'}</td><td><button data-wdel="${i}" style="min-height:30px" aria-label="Hapus">×</button></td></tr>`).join("")}</tbody></table></div>${fs.some(x=>!x.err&&!x.ym)?'<p class="bad note" style="margin:6px 0 0">Bulan tidak terbaca dari nama file — pilih bulannya di kolom Bulan.</p>':""}${fs.some(x=>!x.err&&x.hasStock===false)?'<p class="note" style="margin:6px 0 0">File tanpa ValStockValue: stok akhir dihitung dari stok bulan sebelumnya + received − issued.</p>':""}`:"";
+    `<tr><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title="${esc(x.file)}">${esc(x.file)}</td><td><input type="month" data-wym="${i}" value="${x.ym||""}" style="min-height:34px;width:150px;text-align:left"${x.ym?"":' aria-invalid="true"'}></td><td>${nf(x.n,0)}</td><td>${x.hasStock?rp(x.stock):"–"}</td><td>${rp(x.iss)}</td><td>${x.hasRec?rp(x.rec):"–"}</td><td>${x.chk==null?"–":x.chk?'<span class="ok">✓ sama</span>':'<span class="bad">beda</span>'}</td><td><button data-wdel="${i}" style="min-height:30px" aria-label="Hapus">×</button></td></tr>`).join("")}</tbody></table></div>${fs.some(x=>!x.err&&!x.ym)?'<p class="bad note" style="margin:6px 0 0">Bulan tidak terbaca dari nama file — pilih bulannya di kolom Bulan.</p>':""}${fs.some(x=>!x.err&&x.guessed)?'<p class="note" style="margin:6px 0 0;color:var(--mag)"><b>Bulan tidak ada di file / nama file → dianggap bulan lalu.</b> Periksa kolom Bulan dan ganti bila salah.</p>':""}${fs.some(x=>!x.err&&x.hasStock===false)?'<p class="note" style="margin:6px 0 0">File tanpa ValStockValue: stok akhir dihitung dari stok bulan sebelumnya + received − issued.</p>':""}`:"";
   $("wS1").classList.toggle("done",fs.some(x=>!x.err));$("wS2").classList.toggle("done",Object.keys(W.mc).length>0);
   wizP1();wizSum()}
 function wizMonths(){return [...new Set([...Object.keys(W.mc)])].sort()}
