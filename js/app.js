@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214b'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214c'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1467,7 +1467,21 @@
         var it = item(o.m, true); it.bau.on = true; it.bau.alloc[key] = qty; saveCart();
         toast('Masuk Call Order (BAU): ' + o.m + ' · ' + qty + ' dari ' + label);
       },
-      inBAU: function (m) { var it = S.cart.items[m]; return it && it.bau && it.bau.on ? it.bau.alloc : null; }
+      inBAU: function (m) { var it = S.cart.items[m]; return it && it.bau && it.bau.on ? it.bau.alloc : null; },
+      // basis movement type (291/949/351 + pembatalan) dari detail transaksi ZMB51
+      det: function () { return S.det && S.det.data; },
+      loadDet: loadDet,
+      rerender: function () { refreshRopNav(); var n = currentRoute().name; if (n === 'rop' || n === 'rop-cek') render(); },
+      refreshNav: function () { refreshRopNav(); },
+      canSetBasis: function () { return isOwner() && !isLihat(); },
+      saveBasis: function (cfg) {
+        var c = { use: cfg.use, custom: cfg.custom, fm: cfg.fm, at: new Date().toISOString(), by: S.user.name };
+        loading('Menyimpan basis perhitungan…');
+        return passMod().atomic('data/rop-basis.js', 'MW_ROPB', 'Basis perhitungan Re-Order Point', function () { return c; }, 'Basis Re-Order Point: ' + c.use + ' / FM ' + c.fm + ' (' + S.user.name + ')')
+          .then(function () { try { Store.save('ropBasis', c); } catch (e) {} toast('Basis perhitungan disimpan untuk semua pengguna'); })
+          .catch(function (e) { toast('Gagal menyimpan: ' + e.message, true); throw e; })
+          .then(function (x) { loading(false); return x; }, function (e) { loading(false); throw e; });
+      }
     });
     return Rop;
   }
@@ -2575,6 +2589,11 @@
       if (mcfg) { S.menu = mcfg; Store.save('menu', mcfg); }
     } catch (e) { /* tetap pakai susunan tersimpan / default */ }
     S.menuApplied = 1; menuMod().apply();
+    try { S.ropBasis = Store.load('ropBasis') || null; } catch (e) { S.ropBasis = null; }
+    try {
+      var rb = await passMod().readJSON('data/rop-basis.js');
+      if (rb) { S.ropBasis = rb; Store.save('ropBasis', rb); }
+    } catch (e) { /* default: semua pengeluaran, FM gabungan */ }
     rebuild();
   }
   async function loadList(key, path, varName) {
