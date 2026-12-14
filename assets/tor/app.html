@@ -110,7 +110,7 @@ ul.m{margin:6px 0;padding-left:20px}
 <div class="kpis" id="kpis"></div>
 <div class="grid2">
 <section class="panel"><h2>TOR bergulir per bulan</h2><div class="fig" id="figT"><svg id="svgT"></svg></div><p class="note">Klik titik untuk memilih bulan.</p></section>
-<section class="panel"><h2>MP/P bergulir per bulan (US$/BOE)</h2><div class="fig" id="figP"><svg id="svgP"></svg></div><p class="note">Rata-rata nilai persediaan (US$) dalam jendela dibagi total produksi BOE dalam jendela yang sama. Muncul bila BOE seluruh jendela sudah terisi. <b id="dumNote"></b></p></section>
+<section class="panel"><h2>MP/P bergulir per bulan (US$/BOE)</h2><div class="fig" id="figP"><svg id="svgP"></svg></div><p class="note">Rata-rata nilai persediaan (US$) dalam jendela dibagi total produksi BOE dalam jendela yang sama. Bila produksi baru tersedia sebagian (minimal separuh jendela), MP/P tampil sebagai <b>perkiraan</b> (batang transparan bergaris, tanda *): produksi bulan yang kosong diisi rata-rata bulan yang ada. <span id="dumNote" class="bad"></span></p></section>
 </div>
 
 <section class="panel" style="margin-top:16px" aria-labelledby="simT"><h2 id="simT">Simulasi MP/P terhadap baseline</h2>
@@ -245,6 +245,8 @@ function calc(ym,M=VM){
   if(have.length&&stkR>0){o.tor=issR/(stkR/have.length);o.torIDR=o.tor;o.issIDR=issR;o.avgIDR=stkR/have.length;o.score=torScore(o.tor)}
   if(ok&&have.length){o.issUSD=iss;o.avgUSD=stk/have.length;o.torUSD=o.issUSD/o.avgUSD}
   o.boeSum=boe;o.nb=nb;o.dum=have.some(x=>M[x].boeDummy);o.virt=!!m.virtual;if(nb&&nb===have.length&&o.avgUSD)o.mppY=o.avgUSD/boe;
+  /* produksi belum lengkap (mis. hanya ada 2026): perkiraan — BOE bulan kosong diisi rata-rata bulan yang ada, minimal separuh jendela */
+  else if(nb&&o.avgUSD&&nb>=Math.ceil(have.length/2)){o.mppY=o.avgUSD/(boe/nb*have.length);o.mppEst=true}
   return o;
 }
 
@@ -270,10 +272,10 @@ function render(){
   renderAlerts(c);
   const k=(v,t,cls="")=>`<div class="k ${cls}"><b>${v}</b><span>${t}</span></div>`;
   $("kpis").innerHTML=[
-    k(nf(c.tor),`TOR bergulir${c.score!=null?` · pencapaian <b>${c.score}</b>/4`:""}`,"main"),
+    k(nf(c.tor),`TOR bergulir${c.score!=null?` · pencapaian ${c.score}/4`:""}`,"main"),
     k(rp(c.issIDR),`Total pengeluaran ${c.n} bulan${c.issUSD!=null?` · ${usd(c.issUSD)}`:""}`),
     k(rp(c.avgIDR),`Rata-rata nilai persediaan${c.avgUSD!=null?` · ${usd(c.avgUSD)}`:""}`),
-    k(c.mppY!=null?nf(c.mppY):"–",`MP/P bergulir (US$/BOE)${c.nb<c.n?` · BOE baru ${c.nb}/${c.n} bulan`:""}${c.dum?" · BOE dummy":""}`)
+    k(c.mppY!=null?nf(c.mppY)+(c.mppEst?"*":""):"–",`MP/P bergulir (US$/BOE)${c.mppEst?` · * perkiraan, produksi ada ${c.nb}/${c.n} bulan`:c.nb<c.n?` · produksi baru ${c.nb}/${c.n} bulan`:""}${c.dum?" · BOE dummy":""}`)
   ].join("");
   const all=ms.map(x=>calc(x));
   const nd=ms.filter(x=>VM[x].boeDummy).length;$("dumNote").textContent=nd?`Produksi BOE ${nd} bulan masih data dummy (contoh), ganti dengan unggah produksi atau ketik di tabel.`:"";
@@ -359,9 +361,9 @@ function drawT(all){lastT=all;const s=$("svgT"),W=s.clientWidth,H=s.clientHeight
   s.innerHTML=g}
 function drawP(all){lastP=all;const s=$("svgP"),W=s.clientWidth,H=s.clientHeight;if(!W)return;
   const pts=all.filter(c=>c.mppY!=null).slice(-18);const old=$("figP").querySelector(".empty");if(old)old.remove();
-  if(!pts.length){s.innerHTML="";$("figP").insertAdjacentHTML("beforeend",'<div class="empty">MP/P muncul setelah produksi BOE satu jendela penuh terisi. Unggah file produksi atau ketik di tabel rincian.</div>');return}
+  if(!pts.length){s.innerHTML="";$("figP").insertAdjacentHTML("beforeend",'<div class="empty">MP/P muncul setelah produksi BOE minimal separuh jendela terisi (mis. 7 dari 13 bulan). Unggah file produksi atau ketik di tabel rincian.</div>');return}
   const tg=+S.set.target||2,L=8,R=8,T=22,B=26,mx=Math.max(tg,...pts.map(p=>p.mppY))*1.15,bw=(W-L-R)/pts.length,yb=H-B-(H-T-B)*tg/mx;
-  s.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${yb}" y2="${yb}" stroke="var(--mag)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W-R}" y="${yb-5}" text-anchor="end" style="fill:var(--mag);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px">baseline ${nf(tg)}</text>`+pts.map((p,i)=>{const h=(H-T-B)*p.mppY/mx,X=L+i*bw+bw*.15,w=bw*.7;return `<rect data-ym="${p.ym}" x="${X}" y="${H-B-h}" width="${w}" height="${h}" rx="3" fill="${p.ym===sel?"var(--mag)":"var(--brown)"}" style="cursor:pointer"><title>${lab(p.ym)}: ${nf(p.mppY)} US$/BOE</title></rect>${bw>34||p.ym===sel?`<text x="${X+w/2}" y="${H-B-h-5}" text-anchor="middle">${nf(p.mppY,2)}</text>`:""}${i%Math.ceil(pts.length/(W<520?4:8))===0?`<text x="${X+w/2}" y="${H-7}" text-anchor="middle">${p.ym.slice(2).replace("-","/")}</text>`:""}`}).join("")}
+  s.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${yb}" y2="${yb}" stroke="var(--mag)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W-R}" y="${yb-5}" text-anchor="end" style="fill:var(--mag);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:4px">baseline ${nf(tg)}</text>`+pts.map((p,i)=>{const h=(H-T-B)*p.mppY/mx,X=L+i*bw+bw*.15,w=bw*.7;return `<rect data-ym="${p.ym}" x="${X}" y="${H-B-h}" width="${w}" height="${h}" rx="3" fill="${p.ym===sel?"var(--mag)":"var(--brown)"}"${p.mppEst?' fill-opacity=".45" stroke="'+(p.ym===sel?"var(--mag)":"var(--brown)")+'" stroke-dasharray="3 2"':""} style="cursor:pointer"><title>${lab(p.ym)}: ${nf(p.mppY)} US$/BOE${p.mppEst?` (perkiraan, produksi ${p.nb}/${p.n} bulan)`:""}</title></rect>${bw>34||p.ym===sel?`<text x="${X+w/2}" y="${H-B-h-5}" text-anchor="middle">${nf(p.mppY,2)}</text>`:""}${i%Math.ceil(pts.length/(W<520?4:8))===0?`<text x="${X+w/2}" y="${H-7}" text-anchor="middle">${p.ym.slice(2).replace("-","/")}</text>`:""}`}).join("")}
 rT.observe($("svgT"));rP.observe($("svgP"));
 
 /* ---------- parsing ---------- */
