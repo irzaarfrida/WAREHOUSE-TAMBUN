@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214l'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261214m'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -1476,6 +1476,19 @@
       rerender: function () { refreshRopNav(); var n = currentRoute().name; if (n === 'rop' || n === 'rop-cek') render(); },
       refreshNav: function () { refreshRopNav(); },
       canSetBasis: function () { return isOwner() && !isLihat(); },
+      canAdjust: function () { return isOwner() && !isLihat(); },
+      saveAdj: function (m, o) {
+        var who = S.user.name, at = new Date().toISOString();
+        loading(o ? 'Menyimpan penyesuaian ' + m + '…' : 'Menghapus penyesuaian ' + m + '…');
+        return passMod().atomic('data/rop-adjust.js', 'MW_ROPA', 'Penyesuaian perhitungan Re-Order Point per material', function (cur) {
+          cur = cur && cur.m ? cur : { m: {} };
+          if (o) cur.m[m] = Object.assign({}, o, { by: who, at: at }); else delete cur.m[m];
+          return cur;
+        }, (o ? 'Adjust ROP ' : 'Hapus adjust ROP ') + m + ' (' + who + ')')
+          .then(function (cur) { S.ropAdj = cur; S.ropAdjVer = (S.ropAdjVer || 0) + 1; try { Store.save('ropAdj', cur); } catch (e) {} toast(o ? 'Penyesuaian ' + m + ' disimpan untuk semua pengguna' : 'Penyesuaian ' + m + ' dihapus — kembali ke rumus otomatis'); })
+          .catch(function (e) { toast('Gagal menyimpan: ' + e.message, true); throw e; })
+          .then(function (x) { loading(false); return x; }, function (e) { loading(false); throw e; });
+      },
       saveBasis: function (cfg) {
         var c = { use: cfg.use, custom: cfg.custom, fm: cfg.fm, at: new Date().toISOString(), by: S.user.name };
         loading('Menyimpan basis perhitungan…');
@@ -2602,6 +2615,12 @@
       var rb = await passMod().readJSON('data/rop-basis.js');
       if (rb) { S.ropBasis = rb; Store.save('ropBasis', rb); }
     } catch (e) { /* default: semua pengeluaran, FM gabungan */ }
+    try { S.ropAdj = Store.load('ropAdj') || null; } catch (e) { S.ropAdj = null; }
+    try {
+      var ra = await passMod().readJSON('data/rop-adjust.js');
+      if (ra) { S.ropAdj = ra; Store.save('ropAdj', ra); }
+    } catch (e) { /* belum ada penyesuaian */ }
+    S.ropAdjVer = (S.ropAdjVer || 0) + 1;
     rebuild();
   }
   async function loadList(key, path, varName) {

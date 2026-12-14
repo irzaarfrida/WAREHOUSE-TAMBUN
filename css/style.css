@@ -1104,3 +1104,12 @@ tr[data-rb-vb] { cursor: pointer; }
 .rb-one { margin-top: 12px; max-width: 760px; }
 tr.ps-sub > td { background: var(--surface-2); }
 tr.ps-sub table.grid { margin: 2px 0 6px; font-size: 12.5px; }
+
+/* Re-Order Point: adjust perhitungan per material */
+.adj-panel { margin-top: 14px; border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 12px; padding: 14px 16px; background: var(--surface); }
+.adj-g { margin-top: 10px; }
+.adj-g h5 { margin: 0 0 6px; font-size: 13px; }
+.adj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.adj-f { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.adj-f.on .input { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.btn.warn { border-color: var(--warn); color: var(--warn); }

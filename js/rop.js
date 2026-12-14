@@ -91,6 +91,46 @@
    *   year:  tahun dashboard (opsional)
    * }
    */
+  /*
+   * Perhitungan material rutin (General Material) — dipakai compute() dan pratinjau "Adjust perhitungan".
+   * b = data dasar material, a = penyesuaian per material (boleh null), P = parameter umum.
+   *   G  rata-rata pemakaian / bulan = total 24 bulan basis ÷ 24      (basis STATIS / BERJALAN, otomatis = tertinggi)
+   *   H  std dev pemakaian bulanan (basis yang sama)
+   *   M  delivery time (HK) = kontrak / default;  N = lead time = M + order point (HK)
+   *   SS = SF × H × √(N ÷ HK per bulan)
+   *   ROP/Min = ⌈SS + G ÷ HK per bulan × N⌉
+   *   Max = ⌈ROP + G × bulan cover⌉
+   *   Status: tersedia ≥ ROP → AMAN · tersedia + PO ≥ ROP → MENUNGGU PO · tersedia < SS → KRITIS · selain itu RE-ORDER
+   *   Qty to be order = Max − (tersedia + PO), dibatasi sisa nilai kontrak ÷ harga, lalu dibulatkan ke atas ke kelipatan order
+   */
+  function calcRutin(b, a, P) {
+    a = a || {};
+    var num = function (v) { return v === '' || v == null || !isFinite(+v) ? null : +v; };
+    var basis = a.basis === 'STATIS' || a.basis === 'BERJALAN' ? a.basis : b.basis;
+    var G = num(a.avg) != null ? num(a.avg) : (basis === 'BERJALAN' ? b.sumR : b.sumS) / 24;
+    var H = num(a.sd) != null ? num(a.sd) : basis === 'BERJALAN' ? b.sdR : b.sdS;
+    var sf = num(a.sf) != null ? num(a.sf) : P.sf, op = num(a.op) != null ? num(a.op) : P.op, maxM = num(a.maxM) != null ? num(a.maxM) : P.maxM;
+    var M = num(a.dt) != null ? num(a.dt) : b.ctDt || P.dtDef, N = M + op, O = G / P.hk, Pq = O * N, Q = H * Math.sqrt(N / P.hk);
+    var R = num(a.ss) != null ? num(a.ss) : sf * Q;
+    var S = num(a.rop) != null ? num(a.rop) : roundup(R + Pq);
+    var T = num(a.max) != null ? num(a.max) : roundup(S + G * maxM);
+    if (T < S) T = S;
+    var W = b.W, AT = b.AT, tier = a.fm === 'ya' ? (b.tier || 'MANUAL') : a.fm === 'tidak' ? '' : b.tier;
+    var status = b.isSB ? 'STOK BERSAMA' : !tier ? '' : W >= S ? 'AMAN' : AT >= S ? 'MENUNGGU PO' : W < R ? 'KRITIS' : 'RE-ORDER';
+    var AI = status === 'KRITIS' || status === 'RE-ORDER' ? Math.max(0, T - AT) : 0;
+    var AJ = b.sisa != null && b.price > 0 ? Math.floor(b.sisa / b.price) : null;
+    var AK = AJ == null || a.noCap ? AI : Math.min(AI, Math.max(0, AJ));
+    var lot = num(a.lot);
+    if (lot > 0 && AK > 0) AK = Math.ceil(AK / lot - 1e-9) * lot;
+    if (num(a.qty) != null && (status === 'KRITIS' || status === 'RE-ORDER')) AK = Math.max(0, num(a.qty));
+    var used = {}; ['basis', 'avg', 'sd', 'sf', 'op', 'maxM', 'dt', 'ss', 'rop', 'max', 'lot', 'qty', 'fm', 'noCap'].forEach(function (k) { if (a[k] != null && a[k] !== '' && a[k] !== false) used[k] = a[k]; });
+    return {
+      total: basis === 'BERJALAN' ? b.sumR : b.sumS, rAvg: G, rSd: H, nMonths: (basis === 'BERJALAN' ? b.bR : b.bS).filter(function (x) { return x > 0; }).length,
+      rDt: M, rLt: N, rLtStock: Pq, rSs: R, rRop: S, rMax: T, rStatus: status, qtySaran: AI, qtyKontrak: AJ, qtyOrder: AK, valOrder: AK * (b.price || 0),
+      basisUsed: basis, sfUsed: sf, opUsed: op, maxMUsed: maxM, tierUsed: tier, adj: Object.keys(used).length ? Object.assign({ note: a.note || '', by: a.by || '', at: a.at || '' }, used) : null
+    };
+  }
+
   function compute(input, P0) {
     var P = Object.assign({}, DEFAULT_P, P0 || {});
     var gi = input.gi || {}, stock = input.stock || {}, info = input.info || {}, sb = input.sb || {}, res = input.res || {}, rkmRows = input.rkm || null;
@@ -207,19 +247,12 @@
         sbl.push(r);
       }
       // perhitungan rutin (juga untuk material stok bersama — ditampilkan sebagai info di Cek Material)
-      var G = (basis === 'BERJALAN' ? sumR : sumS) / 24, H = basis === 'BERJALAN' ? sdR : sdS;
-      var M = ct && ct.dt > 0 ? ct.dt : P.dtDef, N = M + P.op, O = G / P.hk, Pq = O * N, Q = H * Math.sqrt(N / P.hk), R = P.sf * Q;
-      var S = roundup(R + Pq), T = roundup(S + G * P.maxM);
-      var status = isSB ? 'STOK BERSAMA' : !tier ? '' : W >= S ? 'AMAN' : AT >= S ? 'MENUNGGU PO' : W < R ? 'KRITIS' : 'RE-ORDER';
-      var AI = status === 'KRITIS' || status === 'RE-ORDER' ? Math.max(0, T - AT) : 0;
-      var AJ = r.sisa != null && r.price > 0 ? Math.floor(r.sisa / r.price) : null;
-      var AK = AJ == null ? AI : Math.min(AI, Math.max(0, AJ));
-      var r2 = {
-        total: basis === 'BERJALAN' ? sumR : sumS, rAvg: G, rSd: H, nMonths: (basis === 'BERJALAN' ? bR : bS).filter(function (x) { return x > 0; }).length,
-        rDt: M, rLt: N, rLtStock: Pq, rSs: R, rRop: S, rMax: T, rStatus: status, qtySaran: AI, qtyKontrak: AJ, qtyOrder: AK, valOrder: AK * (r.price || 0)
-      };
+      var bIn = { sumR: sumR, sumS: sumS, sdR: sdR, sdS: sdS, bR: bR, bS: bS, basis: basis, ctDt: ct && ct.dt > 0 ? ct.dt : null, W: W, AT: AT, tier: tier, isSB: isSB, sisa: r.sisa, price: r.price };
+      var cr = calcRutin(bIn, (input.adj || {})[m] || null, P);
+      var G = cr.rAvg, M = cr.rDt, R = cr.rSs, AI = cr.qtySaran, AJ = cr.qtyKontrak, status = cr.rStatus;
+      var r2 = cr; r._b = bIn; r.adj = cr.adj; tier = cr.tierUsed; r.tier = tier;
       Object.assign(r, r2);
-      if (!isSB) { r.ss = R; r.rop = S; r.max = T; r.avg = G; r.sd = H; r.dt = M; r.lt = N; r.ltStock = Pq; r.status = status; }
+      if (!isSB) { r.ss = cr.rSs; r.rop = cr.rRop; r.max = cr.rMax; r.avg = cr.rAvg; r.sd = cr.rSd; r.dt = cr.rDt; r.lt = cr.rLt; r.ltStock = cr.rLtStock; r.status = status; r.basis = cr.basisUsed; }
       r.sto = (status === 'KRITIS' || status === 'RE-ORDER') && Math.max(w201, w202) > 0;
       r.stoFromR = r.sto ? (w201 >= w202 ? P.p2 : P.p3) : '';
       var nt = r.notes && isSB ? r.notes : [];
@@ -276,7 +309,7 @@
     return out;
   }
 
-  root.ROP = { BASIS: BASIS, FMB: FMB, DEF_BASIS: DEF_BASIS, compute: compute, aging: aging, classify: classify, DEFAULT_P: DEFAULT_P, edate: edate };
+  root.ROP = { calcRutin: calcRutin, BASIS: BASIS, FMB: FMB, DEF_BASIS: DEF_BASIS, compute: compute, aging: aging, classify: classify, DEFAULT_P: DEFAULT_P, edate: edate };
 
   // ======================= UI =======================
   root.RopModule = function (ctx) {
@@ -294,7 +327,7 @@
     function dataKey() { return S.idx ? [S.idx, S.ds && S.ds.oa && S.ds.oa.date].join('|') + (S.idx.builtAt || '') : ''; }
 
     function cfgB() { var c = S.ropBasis || {}; return { use: c.use || DEF_BASIS.use, custom: c.custom && c.custom.length ? c.custom : DEF_BASIS.custom, fm: c.fm || DEF_BASIS.fm }; }
-    function cfgKey() { var c = cfgB(); return c.use + '|' + c.custom.join(',') + '|' + c.fm; }
+    function cfgKey() { var c = cfgB(); return c.use + '|' + c.custom.join(',') + '|' + c.fm + '|' + (S.ropAdjVer || 0); }
     // seri pengeluaran bersih per material dari detail ZMB51 untuk daftar movement type tertentu
     var detPending = false;
     function detData() {
@@ -375,7 +408,7 @@
       var cfg = cfgB(), det = detData(), giUse = gi, giFM = gi, bState = 'det';
       if (det) { giUse = seriesBy(det, basisMv(cfg), nk); giFM = seriesBy(det, FMB[cfg.fm].mv, nk); }
       else bState = detPending && !noDet ? 'loading' : 'none';
-      var inp = { gi: giUse, giFM: giFM, cut: cut0, stock: stock, info: info, pos: pos, contract: contract, sb: master.sb || {}, res: resQ, rkm: rkmIn };
+      var inp = { gi: giUse, giFM: giFM, cut: cut0, stock: stock, info: info, pos: pos, contract: contract, sb: master.sb || {}, res: resQ, rkm: rkmIn, adj: (S.ropAdj && S.ropAdj.m) || {} };
       var R = compute(inp, P);
       if (!R) return null;
       R.resList = resList; R.basis = { cfg: cfg, state: bState };
@@ -475,7 +508,7 @@
           rows.slice(0, ui.limit).map(function (r) {
             var inCart = ctx.inCart && ctx.inCart(r.m);
             var canOrder = (r.status === 'KRITIS' || r.status === 'RE-ORDER') && r.qtyOrder > 0;
-            return '<tr data-rop-m="' + esc(r.m) + '" class="click"><td>' + badge(r.rStatus || r.status) + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.u) + '</td><td>' + esc(r.tier || '—') + '</td><td class="num">' + q0(r.stock) + '</td><td class="num">' + (r.res ? q0(r.res) : '—') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.availPO) + '</td><td class="num">' + nf2.format(r.rSs) + '</td><td class="num"><b>' + q0(r.rRop) + '</b></td><td class="num">' + q0(r.rMax) + '</td><td class="small">' + r.basis + '</td><td class="num"><b>' + (r.qtyOrder ? q0(r.qtyOrder) : '—') + '</b></td><td class="num">' + (r.valOrder ? nf0.format(Math.round(r.valOrder)) : '—') + '</td><td>' + (r.sto ? '<span class="rop-st warn">BISA STO ' + esc(r.stoFromR) + '</span>' : '') + '</td><td class="num">' + (r.w201 ? q0(r.w201) : '—') + '</td><td class="num">' + (r.w202 ? q0(r.w202) : '—') + '</td><td class="num">' + (r.rkm > 0 ? q0(r.rkmSisa) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td class="small">' + esc(r.vendor || '—') + '</td><td class="num">' + r.rDt + '</td><td class="num">' + (r.sisa != null ? nf0.format(Math.round(r.sisa)) : '—') + '</td><td>' +
+            return '<tr data-rop-m="' + esc(r.m) + '" class="click"><td>' + badge(r.rStatus || r.status) + (r.adj ? ' <span title="Perhitungan disesuaikan manual" style="color:var(--warn)">✎</span>' : '') + '</td><td class="mono">' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td>' + esc(r.u) + '</td><td>' + esc(r.tier || '—') + '</td><td class="num">' + q0(r.stock) + '</td><td class="num">' + (r.res ? q0(r.res) : '—') + '</td><td class="num">' + q0(r.avail) + '</td><td class="num">' + q0(r.poOut) + '</td><td class="num">' + q0(r.availPO) + '</td><td class="num">' + nf2.format(r.rSs) + '</td><td class="num"><b>' + q0(r.rRop) + '</b></td><td class="num">' + q0(r.rMax) + '</td><td class="small">' + r.basis + '</td><td class="num"><b>' + (r.qtyOrder ? q0(r.qtyOrder) : '—') + '</b></td><td class="num">' + (r.valOrder ? nf0.format(Math.round(r.valOrder)) : '—') + '</td><td>' + (r.sto ? '<span class="rop-st warn">BISA STO ' + esc(r.stoFromR) + '</span>' : '') + '</td><td class="num">' + (r.w201 ? q0(r.w201) : '—') + '</td><td class="num">' + (r.w202 ? q0(r.w202) : '—') + '</td><td class="num">' + (r.rkm > 0 ? q0(r.rkmSisa) : '—') + '</td><td class="mono">' + esc(r.oa || '—') + '</td><td class="small">' + esc(r.vendor || '—') + '</td><td class="num">' + r.rDt + '</td><td class="num">' + (r.sisa != null ? nf0.format(Math.round(r.sisa)) : '—') + '</td><td>' +
               (canOrder && ctx.addOrder ? '<button class="btn sm' + (inCart ? '' : ' primary') + '" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '" title="Masukkan ke Call Order (RO) dengan qty to be order">' + (inCart ? '✓ Call Order' : '+ Call Order') + '</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }
@@ -526,21 +559,22 @@
       var isSB = !!r.sb;
       var stName = isSB ? r.status : r.rStatus;
       html += '<div class="card card-pad"><div class="rop-title"><div><div class="mono small muted">' + esc(r.m) + '</div><h2 style="margin:2px 0">' + esc(r.d) + '</h2><div class="small muted">Satuan: ' + esc(r.u) + ' · Lead time ' + (isSB ? r.lt : r.rLt) + ' HK · Basis ' + r.basis + (R.basis.state === 'det' ? ' · <b>pemakaian dari ' + esc(vb ? BASIS[vb].short : basisShort(R.basis.cfg)) + '</b>' + (vb ? ' <span class="rop-st warn">tampilan saja</span>' : '') : '') + '</div></div><div class="rop-badges">' +
-        (isSB ? '<span class="rop-st sb">' + esc(r.group || 'D&P · CHEMICAL · OCTG') + '</span>' : '') + badge(stName) + (r.tier ? '<span class="rop-st info">' + r.tier + '</span>' : '<span class="rop-st">NON-FM</span>') + '</div></div>' +
+        (isSB ? '<span class="rop-st sb">' + esc(r.group || 'D&P · CHEMICAL · OCTG') + '</span>' : '') + badge(stName) + (r.adj && !isSB ? '<span class="rop-st warn" title="Perhitungan material ini disesuaikan manual">✎ DISESUAIKAN</span>' : '') + (r.tier ? '<span class="rop-st info">' + r.tier + '</span>' : '<span class="rop-st">NON-FM</span>') + '</div></div>' +
         '<div class="rop-decision ' + (STC[stName] || '') + '">' + decision(r, R) + '</div>' +
         '<div class="rop-kpis">' +
         kpi('Stok tersedia', q0(r.avail), 'aktual ' + q0(r.stock) + ' − reservasi ' + q0(r.res)) +
         kpi('Tersedia + PO', q0(r.availPO), 'PO outstanding ' + q0(r.poOut)) +
-        kpi('Safety stock', q1(isSB ? r.ss : r.rSs), 'SF ' + R.P.sf + ' × SDL') +
+        kpi('Safety stock', q1(isSB ? r.ss : r.rSs), 'SF ' + (!isSB && r.sfUsed != null ? r.sfUsed : R.P.sf) + ' × SDL') +
         kpi('ROP / Min', q0(isSB ? r.rop : r.rRop), 'SS + lead time stock ' + q1(isSB ? r.ltStock : r.rLtStock)) +
-        kpi('Max', q0(isSB ? r.max : r.rMax), 'ROP + ' + R.P.maxM + ' bln pemakaian') +
+        kpi('Max', q0(isSB ? r.max : r.rMax), 'ROP + ' + (!isSB && r.maxMUsed != null ? r.maxMUsed : R.P.maxM) + ' bln pemakaian') +
         (isSB ? kpi('Saran STO', r.stoQty ? q0(r.stoQty) : '—', r.stoFrom ? 'dari ' + r.stoFrom : 'W201 ' + q0(r.w201) + ' · W202 ' + q0(r.w202)) + kpi('Qty pengadaan', r.procQty ? q0(r.procQty) : '—', '± ' + rp(r.procVal))
           : kpi('Qty to be order', r.qtyOrder ? q0(r.qtyOrder) : '—', 'Max − (tersedia + PO)') + kpi('Est. nilai order', r.valOrder ? fmtShort(r.valOrder) : '—', rp(r.valOrder) + ' · harga ' + rp(r.price))) +
         kpi('Pemakaian / bulan', q1(isSB ? r.avg : r.rAvg), 'basis ' + r.basis) +
         '</div>' +
         (!isSB && r.sto ? '<div class="rop-note warn">⇄ BISA STO – tersedia W201: ' + q0(r.w201) + ' · W202: ' + q0(r.w202) + ' ' + esc(r.u) + '. Pertimbangkan STO dari ' + esc(r.stoFromR) + ' sebelum PR/PO.</div>' : '') +
         (r.notes && r.notes.length ? '<div class="rop-note">Catatan: ' + esc(r.notes.join(' · ')) + '</div>' : '') +
-        ((stName === 'KRITIS' || stName === 'RE-ORDER') && r.qtyOrder > 0 && ctx.addOrder ? '<div style="margin-top:10px"><button class="btn primary" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '">+ Masukkan ke Call Order (' + q0(r.qtyOrder) + ' ' + esc(r.u) + ')</button> <button class="btn" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button></div>' : '<div style="margin-top:10px"><button class="btn sm" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button></div>') +
+        ((stName === 'KRITIS' || stName === 'RE-ORDER') && r.qtyOrder > 0 && ctx.addOrder ? '<div style="margin-top:10px"><button class="btn primary" data-rop-order="' + esc(r.m) + '" data-qty="' + r.qtyOrder + '">+ Masukkan ke Call Order (' + q0(r.qtyOrder) + ' ' + esc(r.u) + ')</button> <button class="btn" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>' : '<div style="margin-top:10px"><button class="btn sm" data-act="analisa" data-m="' + esc(r.m) + '">Analisa Material (MB51)</button> ' + adjBtn(r, isSB) + '</div>') +
+        (!isSB && !vb ? adjPanel(r, R) : '') +
         '</div>';
       if (cmp) html += compareCard(cmp, vb || R.basis.cfg.use, R);
       // panel info
@@ -697,6 +731,94 @@
     var SEARCH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';
     var PF = [['KRITIS', 'Kritis'], ['RE-ORDER', 'Re-order'], ['MENUNGGU PO', 'Menunggu PO'], ['AMAN', 'Aman'], ['SB', 'D&P · Chemical · OCTG']];
     // ---- basis movement type ----
+    // ---- Adjust perhitungan per material ----
+    var ADJ_F = [
+      ['basis', 'Basis pemakaian', 'sel'], ['avg', 'Rata-rata pemakaian / bulan (G)', 'n'], ['sd', 'Std dev bulanan (H)', 'n'],
+      ['sf', 'Safety factor (SF)', 'n'], ['dt', 'Delivery time (HK)', 'n'], ['op', 'Waktu order point (HK)', 'n'], ['maxM', 'Max = ROP + … bulan pemakaian', 'n'],
+      ['ss', 'Safety stock (langsung)', 'n'], ['rop', 'ROP / Min (langsung)', 'n'], ['max', 'Max (langsung)', 'n'],
+      ['lot', 'Kelipatan order (MOQ / per pack)', 'n'], ['qty', 'Qty to be order (langsung)', 'n']
+    ];
+    function adjBtn(r, isSB) {
+      if (isSB) return '';
+      var can = !!(ctx.canAdjust && ctx.canAdjust());
+      return '<button class="btn' + (r.adj ? ' warn' : '') + '" data-adj-open="' + esc(r.m) + '">' + (can ? '✎ Adjust perhitungan' : 'Lihat rumus perhitungan') + (r.adj ? ' (aktif)' : '') + '</button>';
+    }
+    function adjAuto(r) {
+      // nilai otomatis tanpa penyesuaian (untuk placeholder & pembanding)
+      return root.ROP.calcRutin(r._b, null, cache.P || DEFAULT_P);
+    }
+    function adjPanel(r, R) {
+      if (ui.adjOpen !== r.m || !r._b) return '';
+      var can = !!(ctx.canAdjust && ctx.canAdjust()), dis = can ? '' : ' disabled', a = r.adj || {}, A = adjAuto(r), P = cache.P || DEFAULT_P;
+      var auto = { basis: 'Otomatis (tertinggi: ' + r._b.basis + ')', avg: nf2.format(A.rAvg), sd: nf2.format(A.rSd), sf: String(P.sf), dt: String(A.rDt), op: String(P.op), maxM: String(P.maxM), ss: nf2.format(A.rSs), rop: nf0.format(A.rRop), max: nf0.format(A.rMax), lot: 'tidak ada', qty: 'hasil rumus' };
+      var field = function (f) {
+        var k = f[0], v = a[k] != null ? a[k] : '';
+        if (f[2] === 'sel') return '<label class="adj-f"><span>' + f[1] + '</span><select class="input sm" data-adj="basis"' + dis + '><option value="">' + esc(auto.basis) + '</option><option value="STATIS"' + (v === 'STATIS' ? ' selected' : '') + '>STATIS (Jan ' + (R.year - 2) + ' – Des ' + (R.year - 1) + ')</option><option value="BERJALAN"' + (v === 'BERJALAN' ? ' selected' : '') + '>BERJALAN (24 bln s.d. cut-off)</option></select></label>';
+        return '<label class="adj-f' + (v !== '' ? ' on' : '') + '"><span>' + f[1] + '</span><input class="input sm" type="number" step="any" min="0" data-adj="' + k + '" value="' + esc(v) + '" placeholder="otomatis: ' + esc(auto[k]) + '"' + dis + '></label>';
+      };
+      var grp = function (t, ks) { return '<div class="adj-g"><h5>' + t + '</h5><div class="adj-grid">' + ADJ_F.filter(function (f) { return ks.indexOf(f[0]) >= 0; }).map(field).join('') + '</div></div>'; };
+      return '<div class="adj-panel" id="adjPanel" data-m="' + esc(r.m) + '">' +
+        '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h4 class="section-title" style="margin:0">✎ Adjust perhitungan — ' + esc(r.m) + '</h4>' +
+        (r.adj ? '<span class="small muted">Disesuaikan' + (a.by ? ' oleh <b>' + esc(a.by) + '</b>' : '') + (a.at ? ' · ' + fd(String(a.at).slice(0, 10)) : '') + '</span>' : '<span class="small muted">Belum ada penyesuaian — semua memakai rumus otomatis</span>') + '</div>' +
+        '<p class="small muted" style="margin:6px 0 10px">Kosongkan kolom untuk memakai nilai otomatis (tertulis di dalam kolom). Isi <b>parameter</b> agar Safety Stock, ROP, Max dan Qty dihitung ulang dengan rumus, atau isi kolom <b>(langsung)</b> untuk menimpa hasilnya. Penyesuaian berlaku untuk semua pengguna dan ikut ke Notifikasi Re-Order Point.</p>' +
+        grp('1. Parameter pemakaian', ['basis', 'avg', 'sd']) + grp('2. Parameter lead time &amp; stok', ['sf', 'dt', 'op', 'maxM']) + grp('3. Timpa hasil langsung (opsional)', ['ss', 'rop', 'max']) + grp('4. Quantity to be order', ['lot', 'qty']) +
+        '<div class="adj-g"><div class="adj-grid">' +
+        '<label class="adj-f"><span>Masuk notifikasi (fast moving)</span><select class="input sm" data-adj="fm"' + dis + '><option value="">Otomatis (' + esc(r._b.tier || 'NON-FM') + ')</option><option value="ya"' + (a.fm === 'ya' ? ' selected' : '') + '>Paksa masuk notifikasi</option><option value="tidak"' + (a.fm === 'tidak' ? ' selected' : '') + '>Keluarkan dari notifikasi</option></select></label>' +
+        '<label class="adj-f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-adj="noCap"' + (a.noCap ? ' checked' : '') + dis + '> <span>Abaikan batas sisa nilai kontrak</span></label>' +
+        '<label class="adj-f" style="grid-column:1/-1"><span>Alasan / catatan penyesuaian</span><input class="input sm" data-adj="note" value="' + esc(a.note || '') + '" placeholder="mis. pemakaian proyek X sudah selesai, kontrak MOQ 10 pcs"' + dis + '></label></div></div>' +
+        '<div id="adjPrev"></div>' +
+        (can ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary sm" id="adjSave">Simpan penyesuaian</button>' + (r.adj ? '<button class="btn sm danger" id="adjDel">Hapus penyesuaian (kembali otomatis)</button>' : '') + '<button class="btn sm" id="adjClose">Tutup</button></div>' : '<div style="margin-top:10px"><button class="btn sm" id="adjClose">Tutup</button></div>') +
+        '<details style="margin-top:12px" open><summary class="small" style="font-weight:700;cursor:pointer">Rumus perhitungan</summary><ol class="steps small" style="margin-top:6px">' +
+        '<li><b>G – Rata-rata pemakaian / bulan</b> = total pemakaian 24 bulan ÷ 24. Basis <b>STATIS</b> = Jan ' + (R.year - 2) + ' – Des ' + (R.year - 1) + ', <b>BERJALAN</b> = 24 bulan s.d. cut-off; otomatis dipakai yang tertinggi. Pemakaian = movement type sesuai basis di Notifikasi (bersih setelah pembatalan).</li>' +
+        '<li><b>H – Std dev bulanan</b> = simpangan baku pemakaian 24 bulan (basis yang sama).</li>' +
+        '<li><b>Lead time (N)</b> = Delivery time kontrak (List Kontrak Zona 7 / ZEN Tools; default ' + P.dtDef + ' HK) + waktu order point (' + P.op + ' HK). 1 bulan = ' + P.hk + ' HK.</li>' +
+        '<li><b>Safety stock (SS)</b> = SF × H × √(N ÷ ' + P.hk + '). SF ' + P.sf + ' ≈ service level 95%.</li>' +
+        '<li><b>Lead time stock</b> = G ÷ ' + P.hk + ' × N &nbsp;·&nbsp; <b>ROP / Min</b> = ⌈SS + lead time stock⌉.</li>' +
+        '<li><b>Max</b> = ⌈ROP + G × ' + P.maxM + ' bulan⌉ (bulan cover bisa diubah).</li>' +
+        '<li><b>Status</b>: stok tersedia (aktual − reservasi) ≥ ROP → AMAN · tersedia + PO outstanding ≥ ROP → MENUNGGU PO · tersedia &lt; SS → KRITIS · selain itu RE-ORDER. Hanya material fast moving (Tier 1/2) yang masuk notifikasi.</li>' +
+        '<li><b>Qty to be order</b> = Max − (tersedia + PO outstanding), dibatasi sisa nilai kontrak ÷ harga satuan, lalu dibulatkan ke atas ke kelipatan order (bila diisi). Est. nilai = qty × harga satuan.</li></ol></details>' +
+        '</div>';
+    }
+    function adjRead(view) {
+      var o = {};
+      view.querySelectorAll('[data-adj]').forEach(function (el) {
+        var k = el.getAttribute('data-adj');
+        if (el.type === 'checkbox') { if (el.checked) o[k] = true; return; }
+        var v = String(el.value || '').trim(); if (v === '') return;
+        o[k] = el.tagName === 'INPUT' && el.type === 'number' ? +v : v;
+      });
+      return o;
+    }
+    function adjPreview(view, r) {
+      var box = view.querySelector('#adjPrev'); if (!box) return;
+      var A = adjAuto(r), B = root.ROP.calcRutin(r._b, adjRead(view), cache.P || DEFAULT_P);
+      var row = function (l, x, y, f) { var ch = Math.abs((+x || 0) - (+y || 0)) > 1e-9 || (typeof x === 'string' && x !== y); return '<tr' + (ch ? ' class="rb-act"' : '') + '><td>' + l + '</td><td class="num">' + f(x) + '</td><td class="num">' + f(y) + '</td></tr>'; };
+      var st = function (s) { return s ? badge(s) : '<span class="small muted">non-FM</span>'; };
+      box.innerHTML = '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>Hasil</th><th class="num">Otomatis</th><th class="num">Setelah penyesuaian</th></tr></thead><tbody>' +
+        row('Rata-rata / bulan (G)', A.rAvg, B.rAvg, q1) + row('Std dev (H)', A.rSd, B.rSd, q1) + row('Lead time (HK)', A.rLt, B.rLt, q0) +
+        row('Safety stock', A.rSs, B.rSs, q1) + row('ROP / Min', A.rRop, B.rRop, q0) + row('Max', A.rMax, B.rMax, q0) +
+        '<tr' + (A.rStatus !== B.rStatus ? ' class="rb-act"' : '') + '><td>Status</td><td class="num">' + st(A.rStatus) + '</td><td class="num">' + st(B.rStatus) + '</td></tr>' +
+        row('Qty to be order', A.qtyOrder, B.qtyOrder, q0) + row('Est. nilai order', A.valOrder, B.valOrder, function (v) { return rp(v); }) +
+        '</tbody></table></div>';
+    }
+    function bindAdj(view, r) {
+      view.querySelectorAll('[data-adj-open]').forEach(function (b) { b.addEventListener('click', function () { ui.adjOpen = ui.adjOpen === b.getAttribute('data-adj-open') ? null : b.getAttribute('data-adj-open'); renderCek(view); var p = view.querySelector('#adjPanel'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
+      var pnl = view.querySelector('#adjPanel'); if (!pnl || !r) return;
+      adjPreview(view, r);
+      pnl.addEventListener('input', function (e) { var l = e.target.closest('.adj-f'); if (l && e.target.type !== 'checkbox') l.classList.toggle('on', String(e.target.value || '') !== ''); adjPreview(view, r); });
+      pnl.addEventListener('change', function () { adjPreview(view, r); });
+      var c = view.querySelector('#adjClose'); if (c) c.addEventListener('click', function () { ui.adjOpen = null; renderCek(view); });
+      function done() { cache = { key: null, R: null }; renderCek(view); if (ctx.refreshNav) ctx.refreshNav(); }
+      var sv = view.querySelector('#adjSave');
+      if (sv) sv.addEventListener('click', function () {
+        var o = adjRead(view), keys = Object.keys(o).filter(function (k) { return k !== 'note'; });
+        if (!keys.length) { if (!r.adj) { ui.adjOpen = null; renderCek(view); return; } }
+        sv.disabled = true;
+        ctx.saveAdj(r.m, keys.length ? o : null).then(done, function () { sv.disabled = false; });
+      });
+      var dl = view.querySelector('#adjDel');
+      if (dl) dl.addEventListener('click', function () { dl.disabled = true; ctx.saveAdj(r.m, null).then(done, function () { dl.disabled = false; }); });
+    }
     function basisLine(R, nv) {
       var b = R.basis, c = b.cfg;
       return '<div class="small" style="margin-top:6px">Basis aktif: <span class="rop-st info">Pemakaian ' + esc(basisShort(c)) + '</span> <span class="rop-st info">' + esc(FMB[c.fm].short) + '</span> ' +
@@ -831,6 +953,7 @@
       });
       renderPick(view);
       bindBasis(view);
+      bindAdj(view, ui.sel && cache.R ? cache.R.byM[ui.sel] : null);
       var bs = view.querySelector('#ropBauSrc'), bq = view.querySelector('#ropBauQty'), bb = view.querySelector('#ropBauAdd');
       if (bs && bq) bs.addEventListener('change', function () { var op = bs.options[bs.selectedIndex]; var mx = +op.getAttribute('data-stock'); if (+bq.value > mx) bq.value = mx; });
       if (bb) bb.addEventListener('click', function () {
