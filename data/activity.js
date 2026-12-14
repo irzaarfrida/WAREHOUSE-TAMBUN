@@ -1,0 +1,2 @@
+/* Aktivitas pengguna — TERENKRIPSI */
+window.MW_ACT = "MWK1.3Y8t5mZuXdakXhuppJVxByk610ZGFaUIM6kGy/UcNcEoxE1Ee8AQOwfruaACBg5ceL32KYMRxWdFf4YdUH2sdC+Fgktl9t84ZCsfwthaGfyPxPQY41hQfBSWaitjhwNWcsK2ZUaG6DhdeHjr7zfa3j66yfYuEMo+tOmxxWbzZ7DgQRm1EykagtnkZtWY0wzIRpJfxLnFsVt3t0XagXQy+4yVYZMhD4ivwqodfEDZn1x+lJQT3b3gWwCSdqQfrOFp+OaQ73OKInmKjzqnJO9oW9f+s4jEz7CWGYCKAjWRmkUp4q8oslBWFe6CQ/Q5rg==";
