@@ -161,8 +161,8 @@
         PL.map(function (p, j) { return rs('Average Monthly Consumption – Basis Dinamis <span class="small">(' + x(it.uom) + '/bln)</span>', 'aD', p, j === 0, 3, ''); }).join('') +
         '<tr><td class="c b">3</td><td>Total Average Monthly Consumption – Basis Statis</td><td class="c kk-calc" data-calc="totS.' + i + '"></td><td class="c">Zona 7</td></tr>' +
         '<tr><td class="c b">4</td><td>Total Average Monthly Consumption – Basis Dinamis</td><td class="c kk-calc" data-calc="totD.' + i + '"></td><td class="c">Zona 7</td></tr>' +
-        '<tr><td class="c b">5</td><td>Lead Time Pengadaan</td><td>' + ninp(k + 'lt', it.lt) + '</td><td>' + inp(k + 'ltUnit', it.ltUnit, 'n') + '</td></tr>' +
-        '<tr><td class="c b">6</td><td>Delivery Time</td><td>' + ninp(k + 'dt', it.dt) + '</td><td>' + inp(k + 'dtUnit', it.dtUnit, 'n') + '</td></tr>' +
+        '<tr><td class="c b">5</td><td>Lead Time Pengadaan <div class="small muted">penerbitan RO oleh MIM</div></td><td>' + ninp(k + 'lt', it.lt) + '</td><td>' + inp(k + 'ltUnit', it.ltUnit, 'n') + '</td></tr>' +
+        '<tr><td class="c b">6</td><td>Delivery Time <div class="small muted">HK = hari kerja</div></td><td>' + ninp(k + 'dt', it.dt) + '</td><td>' + inp(k + 'dtUnit', it.dtUnit, 'n') + '</td></tr>' +
         '<tr><td class="c b">7</td><td>Coverage Setelah Pembelian <div class="small muted">otomatis: (stok tersedia W204 ' + q(it.avail) + (it.poOut ? ' + PO ' + q(it.poOut) : '') + ' + qty) ÷ rata-rata W204 tertinggi — isi untuk mengganti</div></td><td>' + inp(k + 'covTxt', it.covTxt || '', 'n kk-cov', '') .replace('data-k="' + k + 'covTxt"', 'data-k="' + k + 'covTxt" data-cov="' + i + '"') + '</td><td>' + inp(k + 'covKet', it.covKet, 'n') + '</td></tr>' +
         '</tbody></table>';
     }).join('');

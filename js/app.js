@@ -51,7 +51,7 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261214y'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261215a'; // samakan dengan ?v= di index.html setiap rilis
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -920,7 +920,7 @@
       Object.keys(u).forEach(function (k) { var ym = k.slice(0, 7); if (ym >= from && ym <= to) t += u[k]; });
       return Math.max(0, t) / 24;
     }
-    var note = 'Note: Basis Statis berdasar pada pengeluaran Jan ' + (Y - 2) + ' s.d. Des ' + (Y - 1) + ' (24 bulan) dan Basis Dinamis adalah pengeluaran 24 bulan ke belakang dihitung dari tanggal cut-off data (' + fmtDate(cut) + '). Rata-rata = total 24 bulan ÷ 24. W204 mengikuti basis movement type Re-Order Point; W201/W202 dari data MB51. Coverage setelah pembelian = (stok tersedia W204 + PO outstanding + qty usulan) ÷ rata-rata pemakaian W204 tertinggi (statis/dinamis).';
+    var note = 'Note: Basis Statis berdasar pada pengeluaran Jan ' + (Y - 2) + ' s.d. Des ' + (Y - 1) + ' (24 bulan) dan Basis Dinamis adalah pengeluaran 24 bulan ke belakang dihitung dari tanggal cut-off data (' + fmtDate(cut) + '). Rata-rata = total 24 bulan ÷ 24. W204 mengikuti basis movement type Re-Order Point; W201/W202 dari data MB51. Lead Time Pengadaan adalah waktu penerbitan RO oleh MIM. Coverage setelah pembelian = (stok tersedia W204 + PO outstanding + qty usulan) ÷ rata-rata pemakaian W204 tertinggi (statis/dinamis).';
     var fmtNum = function (n) { return n == null ? '' : fmtQ(n); };
     return co.roGroups.map(function (g) {
       var h = g.po !== '-' ? S.idx.oaMap.get(g.po) : null, cur = (h && h.cur) || 'IDR';
@@ -936,14 +936,14 @@
           st: { W201: (o.st && o.st.W201) || 0, W202: (o.st && o.st.W202) || 0, W204: (o.st && o.st.W204) || 0 },
           aS: { W201: useAvg(o, 'W201', stFrom, stTo), W202: useAvg(o, 'W202', stFrom, stTo), W204: r ? r.avgS : useAvg(o, 'W204', stFrom, stTo) },
           aD: { W201: useAvg(o, 'W201', dynFrom, cutYM), W202: useAvg(o, 'W202', dynFrom, cutYM), W204: r ? r.avgR : useAvg(o, 'W204', dynFrom, cutYM) },
-          lt: 7, ltUnit: 'HK', dt: dt, dtUnit: dt ? 'Hari' : 'HK', avail: r ? r.avail : ((o.st && o.st.W204) || 0), poOut: r ? r.poOut : 0, covTxt: '', covKet: 'Estimasi' };
+          lt: 7, ltUnit: 'HK', dt: dt, dtUnit: 'HK', avail: r ? r.avail : ((o.st && o.st.W204) || 0), poOut: r ? r.poOut : 0, covTxt: '', covKet: 'Estimasi' };
       });
       var many = items.length > 1;
       return { po: g.po, letter: g.letter, vendor: h ? h.vendor : '', items: items, f: {
         tgl: tgl, unit: 'Material Inventory Management (Regional 2/Zona 7)', lokasi: 'PT Pertamina EP Zona 7', vendor: h ? h.vendor : '-', oa: h ? h.po : '-',
         jenis: h ? 'Release Order' : 'Purchase Order',
         latar: 'Material terkait sudah mencapai titik kritis dan/atau re-order point, untuk mendukung kelancaran kegiatan operasional, oleh karena itu diperlukan replenishment stock guna menjaga tingkat service level dan ketersediaan material.',
-        note: note, e: [false, true, anyRop, false, false, false, false], lainnya: '',
+        note: note, e: [false, false, true, false, false, false, false], lainnya: '',
         f_oa: h ? h.po : '-', f_vendor: h ? h.vendor : '-', f_vs: h ? fmtDate(h.vs) : '-', f_ve: h ? fmtDate(h.ve) + (h.active ? '' : ' (berakhir)') : '-',
         f_nilai: h && h.tgtHdr > 0 ? fmtMoney(h.tgtHdr, cur) : '-', f_sisa: h && (h.tgtHdr > 0 || h.totalOpen > 0) ? fmtMoney(h.totalOpen, cur) : '-',
         g_po: gp.length ? gp.map(function (x) { return x.p.po + (many ? ' (' + x.m + ')' : ''); }).join('\n') : 'Tidak ada PO outstanding',
