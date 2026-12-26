@@ -4,9 +4,11 @@ window.MW_USERS = [
   "id": "85ad5ca14776b696bab3ac9ceee214f987a532b95b3bddebf6822fa4739e0246",
   "name": "Irza.arfrida",
   "role": "owner",
-  "salt": "ftQVuuhHsprjlW1vUcrCbw==",
-  "iv": "/cXdyyK3hbzOGGUT",
-  "wk": "0bka7RsBQK0b/fQ4O5P9uYojn+E7GkS9/bTLr+qIY0q1DwcQopuTEMTlDgxn1+En"
+  "salt": "cLvWYwzD4fmUBgq3YmZvgw==",
+  "iv": "Q75euq0ilhb0H4Jq",
+  "wk": "G7ycp9G0EKRBP64LJWxZs0HqFavXeeeX1dbHFnZTKhKSIvnGEolfYhLvqUmk2uF3",
+  "aiv": "qLqslpxZHogQF3Yp",
+  "ak": "f0a1qeCVa56fmk6PrBn/aRFG6md0cOfgSBZICGGKYQL8y58mYZ0pympAmE38IWSO"
  },
  {
   "id": "2ddf996549bf7e324eaec001f1b1b4d791b0b2eea2e4da9b175768ca93da782e",
