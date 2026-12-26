@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Riwayat POSTO W204 — PO Stock Transport Order masuk & keluar Tambun.
  * Sumber: detail transaksi ZMB51 (sudah ada di website), plant W204:

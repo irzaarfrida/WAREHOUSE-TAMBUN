@@ -1,3 +1,4 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Call Order Tambun — aplikasi utama (tampilan & interaksi)
  */
@@ -51,7 +52,8 @@
   };
 
   // Repo GitHub tempat data website disimpan (bisa diganti di Pengaturan)
-  var APP_VERSION = '20261226e'; // samakan dengan ?v= di index.html setiap rilis
+  var APP_VERSION = '20261226g'; // samakan dengan ?v= di index.html setiap rilis
+  window.APP_VERSION = APP_VERSION;
   var DEFAULT_REPO = 'irzaarfrida/WAREHOUSE-TAMBUN';
   var GH_BRANCH = 'main';
   var RECENT_MS = 15 * 60 * 1000;
@@ -340,7 +342,7 @@
     'terima-posto': ['Riwayat POSTO Masuk & Keluar', 'PO Stock Transport Order Tambun (W204) — ⬇ masuk dari plant lain (mvt 101, PO 425…) · ⬆ keluar ke plant lain (mvt 351)'],
     'terima-riwayat': ['Riwayat Penerimaan', 'Penerimaan dari upload GR — buka, ubah & cetak ulang SP3, Pakta Integritas, LHPB, BASTB'],
     kembali: ['Pengembalian Material & Penitipan DC', 'BA Pengembalian Material (TKO B7-044) & BA Penitipan Material Direct Charge (Memo VP SCM 2230)'],
-    'kembali-riwayat': ['Riwayat Pengembalian Material & Penitipan DC', 'Approval Gerald / Seto, tanda tangan otomatis, masa penitipan Direct Charge & export PDF'],
+    'kembali-riwayat': ['Riwayat Pengembalian Material & Penitipan DC', 'Approval Irza / SCM Receiving, tanda tangan otomatis, masa penitipan Direct Charge & export PDF'],
     tor: ['TOR & MP/P Persediaan', 'Inventory Turn Over Ratio & Material Persediaan per Produksi (US$/BOE) — jendela bergulir, notifikasi & simulasi baseline'],
     spbi: ['Monitoring BBM & Pelumas SPBI', 'Live stock tangki timbun (VHS), batas pengajuan SIKA, tren & forecast pemakaian BBM dan pelumas'],
     'angber-jadwal': ['Jadwal Angkutan Berat & Armada', 'Papan jadwal lifting operation & armada pengiriman — rencana, berjalan, terlambat, selesai'],

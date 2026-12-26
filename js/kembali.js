@@ -1,13 +1,14 @@
+/*! © 2026 Irza Rizkya Arfrida — Warehouse Web (PT Pertamina EP). Dirancang & dikembangkan oleh Irza Rizkya Arfrida. Kode IRA-WH-2026-7F3K */
 /*
  * Pengembalian Material & Penitipan Material Direct Charge (DC).
  *
  * 1. BA Pengembalian Material — TKO B7-044/PHE52000/2022-S9 Rev.1 (Lampiran 4: Berita Acara Serah Terima &
  *    Point of Agreement + Daftar Material). Jenis: Ex Operation, Ex Project, Ex Drilling.
- *    Diisi Fungsi Warehouse → approval Gerald atau Seto → tanda tangan yang approve tertempel otomatis.
+ *    Diisi Fungsi Warehouse → approval Irza atau SCM Receiving → tanda tangan yang approve tertempel otomatis.
  *    GR Slip tidak dibuat (dari SAP).
  * 2. BA Penitipan Material Direct Charge — Memo VP SCM No. 2230/PHR17000/2025-S9.
- *    Dari User (Pihak Pertama) ke SCM Receiving (Pihak Kedua = Seto Agustian). Approval Seto (Owner Gerald juga bisa),
- *    tanda tangan yang tertempel selalu Seto (jobdesc Receiving). Memo 2230 otomatis dilampirkan di PDF.
+ *    Dari User (Pihak Pertama) ke SCM Receiving (Pihak Kedua = SCM Receiving). Approval SCM Receiving (Owner Irza juga bisa),
+ *    tanda tangan yang tertempel selalu SCM Receiving (jobdesc Receiving). Memo 2230 otomatis dilampirkan di PDF.
  *    Masa penitipan maks. 3 bulan (+ perpanjangan 1 bulan) dipantau di Riwayat.
  *
  * Data: data/kembali.js (terenkripsi): { seq: {ret, dc}, list } · lampiran memo User: data/kembali/<id>-memo.js
@@ -100,7 +101,7 @@
       return Object.keys(U).map(function (uid) { var u = U[uid]; return { uid: uid, name: u.full || titleCase(u.name), jab: u.jab || '', nid: u.nid || '', fungsi: u.fungsi || '', img: u.img, short: u.name }; });
     }
     function profile(uid) { return profiles().filter(function (p) { return p.uid === uid; })[0] || null; }
-    // SCM Receiving (Seto Agustian) — profil yang jabatannya mengandung "Receiving"
+    // SCM Receiving (SCM Receiving) — profil yang jabatannya mengandung "Receiving"
     function recvProfile() { return profiles().filter(function (p) { return /receiv/i.test(p.jab); })[0] || null; }
     function recvUid() { var p = recvProfile(); return p ? p.uid : null; }
     function canApproveRec(r) {
@@ -252,7 +253,7 @@
       var prof = !profiles().length ? '<div class="card card-pad remind-card">Belum ada profil penandatangan. Owner / Co-Owner atur di <a href="#/pengaturan">Pengaturan → Tanda tangan &amp; profil penyetuju</a>.</div>' : '';
       v.innerHTML = head + editHtml + prof + '<form id="kbForm" autocomplete="off" onsubmit="return false">' + (R.kind === 'dc' ? formDc(d) : formRet(d)) +
         '<div class="card card-pad toolbar rcv-actions"><button class="btn" data-ka="reset">Kosongkan form</button><span class="small muted rcv-saved" id="kbSaved">' + savedHtml() + '</span><span class="spacer"></span>' +
-        '<button class="btn" data-ka="preview">Preview PDF</button><button class="btn primary" data-ka="submit">' + (edit ? 'Simpan perubahan' : R.kind === 'dc' ? 'Ajukan (Approval Seto Agustian)' : 'Ajukan (Approval Gerald / Seto)') + '</button></div></form>' +
+        '<button class="btn" data-ka="preview">Preview PDF</button><button class="btn primary" data-ka="submit">' + (edit ? 'Simpan perubahan' : R.kind === 'dc' ? 'Ajukan (Approval SCM Receiving)' : 'Ajukan (Approval Irza / SCM Receiving)') + '</button></div></form>' +
         '<datalist id="kbUom">' + UOMS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>';
     }
     function noLine(d) {
@@ -344,7 +345,7 @@
         if (!h.p1name) miss.push('Nama Pihak Pertama'); if (!h.p1jab) miss.push('Jabatan Pihak Pertama');
         if (!t.n) miss.push('minimal 1 material');
         if (t.rows.some(function (x) { return !x.d || !has(x.q) || !x.u; })) miss.push('Deskripsi, Qty & UOM tiap material');
-        if (!recvUid()) miss.push('profil Receiving (Seto) di Pengaturan');
+        if (!recvUid()) miss.push('profil Receiving di Pengaturan');
         if (R.memo.dc || (R.editId && (find(R.editId) || {}).memoFile)) { if (!h.memoUser) miss.push('No. Memo Permohonan'); if (!h.memoTgl) miss.push('Tanggal memo'); }
       } else {
         if (!h.fungsi) miss.push('Fungsi User (bagian A)');
@@ -403,7 +404,7 @@
         if (nF && !lost) await ctx.pass().atomic(body.fotoFile.path, 'MW_KBF', 'Foto material — ' + id, function () { return fotos; }, 'Pengembalian/Penitipan: foto material ' + body.no.no + ' (' + me() + ')');
         if (memo && !lost) await ctx.pass().atomic(body.memoFile.path, 'MW_KBF', 'Lampiran memo User — ' + id, function () { return memo; }, 'Penitipan DC: lampiran memo ' + body.no.no + ' (' + me() + ')');
         if (lost) toast('Data sudah dihapus orang lain — perubahan tidak tersimpan', true);
-        else toast(editId ? (reapp ? 'Perubahan disimpan — menunggu approval ulang' : 'Perubahan disimpan') : 'Diajukan — menunggu approval ' + (kind === 'dc' ? 'Seto Agustian' : 'Gerald / Seto'));
+        else toast(editId ? (reapp ? 'Perubahan disimpan — menunggu approval ulang' : 'Perubahan disimpan') : 'Diajukan — menunggu approval ' + (kind === 'dc' ? 'SCM Receiving' : 'Irza / SCM Receiving'));
         clearDraft(kind);
         location.hash = '#/kembali-riwayat';
       } catch (e) { toast(dupNo ? 'Nomor ' + dupNo + ' sudah dipakai — ganti No. urut' : 'Gagal menyimpan: ' + e.message, true); }
@@ -474,7 +475,7 @@
         '<td>' + who + '</td><td><b>' + t.n + '</b> item<div class="small muted">' + esc(qty(first.q) + ' ' + (first.u || '') + ' ' + (first.d || '')) + (t.n > 1 ? ' …' : '') + '</div></td><td>' + mid + '</td>' +
         '<td>' + badge(r.status) + (r.status === ST.rev ? '<div class="small txt-bad">Revisi: ' + esc(r.revBy || '') + (r.revNote ? ' — ' + esc(r.revNote) : '') + '</div>' : '') +
         (r.status === ST.pending && r.reapprove ? '<div><span class="badge warn">Diedit — perlu approve ulang</span></div>' : '') +
-        (r.status === ST.pending ? '<div class="small muted">Approval: ' + (r.kind === 'dc' ? 'Seto Agustian / Owner' : 'Gerald / Seto') + '</div>' : '') +
+        (r.status === ST.pending ? '<div class="small muted">Approval: ' + (r.kind === 'dc' ? 'SCM Receiving / Owner' : 'Irza / SCM Receiving') + '</div>' : '') +
         (r.updatedBy ? '<div class="small muted">Last edit: ' + esc(r.updatedBy) + ' · ' + esc(fmtTime(r.updatedAt)) + '</div>' : '') +
         '<div class="small muted">' + esc(r.status === ST.ok ? signedBy : r.status === ST.no ? (r.rejectBy || '') + (r.rejectNote ? ': ' + r.rejectNote : '') : 'oleh ' + (r.createdBy || '') + ' · ' + fmtTime(r.createdAt)) + '</div>' +
         (r.done ? '<div class="small muted">Diambil ' + esc(dot(r.done.tgl)) + (r.done.note ? ' — ' + esc(r.done.note) : '') + ' (' + esc(r.done.by) + ')</div>' : '') + '</td>' +
@@ -488,7 +489,7 @@
       var r = find(id);
       if (!r || !canApproveRec(r)) return;
       var sg = signerFor(r);
-      if (!sg || !sg.img) { toast(r.kind === 'dc' ? 'Tanda tangan Seto Agustian (Receiving) belum diatur di Pengaturan' : 'Atur tanda tangan & profil Anda dulu di Pengaturan', true); if (!(r.kind === 'dc')) location.hash = '#/pengaturan'; return; }
+      if (!sg || !sg.img) { toast(r.kind === 'dc' ? 'Tanda tangan pejabat SCM Receiving belum diatur di Pengaturan' : 'Atur tanda tangan & profil Anda dulu di Pengaturan', true); if (!(r.kind === 'dc')) location.hash = '#/pengaturan'; return; }
       var t = totals(r);
       drawerOpen('<div class="drawer-head"><div style="flex:1"><div class="mono muted">Approval ' + esc(KIND[r.kind]) + '</div><h2>' + esc((r.no && r.no.no) || '') + '</h2></div><button class="icon-btn" data-act="close-drawer">✕</button></div><div class="drawer-body">' +
         '<div class="kv">' + (r.kind === 'dc'
@@ -793,7 +794,7 @@
       // tanda tangan: kiri Tim Project / Fungsi User, kanan Tim Warehouse
       var left = (r.sign && r.sign.user) || [], wh = [];
       var ap = r.status === ST.ok ? profile(r.signerUid || r.approvedById) : null;
-      wh.push(ap ? { name: ap.name, jab: ap.jab, img: (r.signed || {})[ap.uid] ? ap.img : null } : { name: '', jab: 'Gerald / Seto (yang approve)' });
+      wh.push(ap ? { name: ap.name, jab: ap.jab, img: (r.signed || {})[ap.uid] ? ap.img : null } : { name: '', jab: 'Irza / SCM Receiving (yang approve)' });
       var colW = K.CW / 2, rowsN = Math.max(left.length, wh.length), sigH = 52;
       K.need(40 + sigH + 50);
       K.font(10, 'bold');
@@ -842,7 +843,7 @@
 
     // ---------- PDF: BA Penitipan Material Direct Charge ----------
     function pdfDc(K, r) {
-      var h = r.h, doc = K.doc, no = (r.no && r.no.no) || docNoFor('dc', num(h.seq) || 1, h), rp = recvProfile() || { name: 'Seto Agustian', jab: 'Officer SCM Support & Receiving Tambun' };
+      var h = r.h, doc = K.doc, no = (r.no && r.no.no) || docNoFor('dc', num(h.seq) || 1, h), rp = recvProfile() || { name: '', jab: 'Officer SCM Support & Receiving Tambun' };
       var dt = utc(h.tgl), F = h.field || 'Tambun';
       K.newPage('portrait'); K.y = 92;
       K.center('BERITA ACARA PENITIPAN MATERIAL', 13, 'bold', { after: 0 });
@@ -925,6 +926,7 @@
           if (f && f.b64) { var bin = atob(f.b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); await attach(u8, 'Lampiran 2. Memo Permohonan Penitipan' + (r.h.memoUser ? ' No. ' + r.h.memoUser : '')); }
         } catch (e) { warn.push('Memo User gagal dilampirkan: ' + e.message); }
       }
+      if (root.MWSign) root.MWSign.pdfLib(out);
       return { bytes: await out.save(), warn: warn };
     }
     function fileBase(r) { return (r.kind === 'dc' ? 'BA_Penitipan_DC_' : 'BA_Pengembalian_') + String((r.no && r.no.no) || 'DRAFT').replace(/[\/\\\s]+/g, '_'); }
